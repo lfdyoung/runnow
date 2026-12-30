@@ -239,9 +239,9 @@
                 if (this.ritualEngine.skillCheck.active) {
                   this.ritualEngine.cancelSkillCheck();
                 } else {
-                  // Only launch Skill Check if NOT reviving a downed teammate right beside us
-                  const nearDowned = rst.players.some(o => o !== me && !o.isWarden && o.status === 'downed' && Math.hypot(o.x - me.x, o.y - me.y) < 1.65);
-                  if (!nearDowned) this.ritualEngine.startSkillCheck(me);
+                  // Only launch Skill Check if NOT rescuing/reviving a captured or downed teammate right beside us
+                  const nearNeedHelp = rst.players.some(o => o !== me && !o.isWarden && (o.status === 'downed' || o.status === 'captured') && Math.hypot(o.x - me.x, o.y - me.y) < 1.85);
+                  if (!nearNeedHelp) this.ritualEngine.startSkillCheck(me);
                 }
               } else if ((e.code === 'KeyQ' || e.code === 'Space') && this.ritualEngine.skillCheck.active) {
                 this.ritualEngine.attemptSkillCheckHit(isHost, isClient);
@@ -347,8 +347,8 @@
               if (me.isWarden) {
                 this.ritualQueue.attack = true;
               } else if (me.status === 'alive') {
-                const nearDowned = rst.players.some(o => o !== me && !o.isWarden && o.status === 'downed' && Math.hypot(o.x - me.x, o.y - me.y) < 1.65);
-                if (!nearDowned) this.ritualEngine.startSkillCheck(me);
+                const nearNeedHelp = rst.players.some(o => o !== me && !o.isWarden && (o.status === 'downed' || o.status === 'captured') && Math.hypot(o.x - me.x, o.y - me.y) < 1.85);
+                if (!nearNeedHelp) this.ritualEngine.startSkillCheck(me);
               }
             }
           } else if (k === 'skill' && this.state && this.state.phase === 'play') {
@@ -2830,11 +2830,13 @@
         let cls = 'squad-pill';
         let icon = '❤️';
         if (p.isWarden) { cls += ' warden'; icon = '👻'; }
+        else if (p.status === 'captured') { cls += ' captured'; icon = '⛓️'; }
         else if (p.status === 'downed') { cls += ' downed'; icon = '🆘'; }
         else if (p.status === 'escaped') { cls += ' escaped'; icon = '🚪'; }
         else if (p.status === 'dead') { cls += ' dead'; icon = '💀'; }
         const you = p.index === st.mySlot ? '★' : '';
-        return `<span class="${cls}">${icon}${you} ${p.name.slice(0, 9)}</span>`;
+        const strike = (!p.isWarden && p.captureCount === 1 && p.status !== 'dead' && p.status !== 'escaped') ? ' ⚠️' : '';
+        return `<span class="${cls}">${icon}${you} ${p.name.slice(0, 9)}${strike}</span>`;
       }).join('');
 
       // Dynamically label mobile touch buttons based on whether player is Warden, Runner, or in Skill Check!

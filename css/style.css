@@ -1115,6 +1115,12 @@ button, input, select, textarea {
   color: #ffd180;
 }
 
+.squad-pill.captured {
+  background: rgba(213, 0, 0, 0.30);
+  border-color: #ff6d00;
+  color: #ffe0b2;
+}
+
 .squad-pill.escaped {
   background: rgba(34, 160, 107, 0.24);
   border-color: #69f0ae;

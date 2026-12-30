@@ -222,9 +222,9 @@
       if (!obj || Math.hypot(obj.x - p.x, obj.y - p.y) > 2.8) return;
 
       const deltaMap = {
-        chest: { great: 0.28, good: 0.17, miss: -0.09 },
-        altar: { great: 0.17, good: 0.10, miss: -0.08 },
-        gate:  { great: 0.22, good: 0.14, miss: -0.08 }
+        chest: { great: 0.15, good: 0.09, miss: -0.10 },
+        altar: { great: 0.11, good: 0.065, miss: -0.10 },
+        gate:  { great: 0.15, good: 0.09, miss: -0.10 }
       };
       const delta = (deltaMap[kind] && deltaMap[kind][outcome]) || 0;
 
@@ -237,19 +237,19 @@
           this.emitShake(5, isOnlineHost);
         } else {
           this.emitBurst(obj.x, obj.y, outcome === 'great' ? '#69f0ae' : '#ffd54f', outcome === 'great' ? 14 : 8, isOnlineHost);
-          this.emitCallout(p.x, p.y - 0.65, outcome === 'great' ? '✨ GREAT! +28%' : '✓ GOOD! +17%', '#69f0ae', isOnlineHost);
+          this.emitCallout(p.x, p.y - 0.65, outcome === 'great' ? '✨ GREAT! +15%' : '✓ GOOD! +9%', '#69f0ae', isOnlineHost);
         }
         if (obj.progress >= 1) this.completeChestOpen(p, obj, isOnlineHost);
       } else if (kind === 'altar' && !obj.done) {
         obj.progress = RN.clamp(obj.progress + delta, 0, 1);
         if (outcome === 'miss') {
           this.playSfxAndSync('skill_miss', isOnlineHost);
-          this.emitPing(obj.x, obj.y, '#ff5252', '💥 NGHI THỨC HỎNG!', isOnlineHost);
+          this.emitPing(obj.x, obj.y, '#ff5252', '💥 CẦU NGUYỆN HỎNG!', isOnlineHost);
           this.emitCallout(p.x, p.y - 0.65, '💥 NIỆM SAI! LỘ VỊ TRÍ!', '#ff5252', isOnlineHost);
           this.emitShake(6, isOnlineHost);
         } else {
           this.emitBurst(obj.x, obj.y, '#69f0ae', outcome === 'great' ? 16 : 9, isOnlineHost);
-          this.emitCallout(p.x, p.y - 0.65, outcome === 'great' ? '✨ GREAT! +17%' : '✓ GOOD! +10%', '#69f0ae', isOnlineHost);
+          this.emitCallout(p.x, p.y - 0.65, outcome === 'great' ? '✨ GREAT! +11%' : '✓ GOOD! +7%', '#69f0ae', isOnlineHost);
         }
         if (obj.progress >= 1) this.completeAltarRitual(obj, isOnlineHost);
       } else if (kind === 'gate' && st.endgame && !obj.open) {
@@ -260,7 +260,7 @@
           this.emitCallout(p.x, p.y - 0.65, '💥 KẸT KHÓA! LỘ VỊ TRÍ!', '#ff5252', isOnlineHost);
         } else {
           this.emitBurst(obj.x, obj.y, '#69f0ae', 12, isOnlineHost);
-          this.emitCallout(p.x, p.y - 0.65, outcome === 'great' ? '✨ GREAT! +22%' : '✓ GOOD! +14%', '#69f0ae', isOnlineHost);
+          this.emitCallout(p.x, p.y - 0.65, outcome === 'great' ? '✨ GREAT! +15%' : '✓ GOOD! +9%', '#69f0ae', isOnlineHost);
         }
         if (obj.progress >= 1) this.completeGateOpen(obj, isOnlineHost);
       }
@@ -461,8 +461,10 @@
         animTime: 0,
         hp: maxHp,
         maxHp,
-        status: 'alive', // 'alive' | 'downed' | 'escaped' | 'dead'
+        status: 'alive', // 'alive' | 'downed' | 'captured' | 'escaped' | 'dead'
         bleedTimer: C.BLEEDOUT_TIME,
+        captureCount: 0, // 0 = chưa bị bắt, 1 = bị bắt lần 1 (cứu được), 2 = CHẾT!
+        captureTimer: C.CAPTURE_SURVIVE_TIME,
         reviveProg: 0,
         banishProg: 0,
         stamina: C.STAMINA_MAX,
@@ -474,6 +476,7 @@
         attackCd: 0,
         attackAnim: 0,
         stunTimer: 0,
+        stunImmuneTimer: 0,
         trappedTimer: 0,
         slowTimer: 0,
         boostTimer: 0,
@@ -662,6 +665,9 @@
           p.attackAnim = sp[26] || 0;
           p.reviveProg = sp[27] || 0;
           p.banishProg = sp[28] || 0;
+          p.attackCd = sp[29] || 0;
+          p.captureCount = sp[30] || 0;
+          p.captureTimer = sp[31] || 0;
         });
       }
     }
@@ -839,10 +845,22 @@
         // Compute client-side contextual interact prompt for responsive HUD
         this.computeInteractHint(me);
 
+        // Client-side cooldown gate BEFORE sending action packets (zero spam!)
+        const wantAttack = !!(localInput.attack && me.isWarden && me.attackCd <= 0 && canControl);
+        const wantS1 = !!(localInput.skill1 && me.status === 'alive' && me.skill1Cd <= 0 && canControl);
+        const wantS2 = !!(localInput.skill2 && me.isWarden && me.skill2Cd <= 0 && canControl);
+        const wantItem = !!(localInput.useItem && !me.isWarden && me.status === 'alive' && me.gear && canControl);
+
+        // Optimistic brief local lock so mashing keys cannot queue duplicate skills before next rsnap
+        if (wantAttack) me.attackCd = Math.max(me.attackCd, 0.9);
+        if (wantS1) me.skill1Cd = Math.max(me.skill1Cd, 1.2);
+        if (wantS2) me.skill2Cd = Math.max(me.skill2Cd, 1.2);
+        if (wantItem) me.gear = null;
+
         // Send compact rcpos to Host
         this.inputAccum += dt;
         const dirSig = `${Math.round(localInput.dx * 3)},${Math.round(localInput.dy * 3)},${localInput.interact ? 1 : 0}`;
-        const hasAction = localInput.attack || localInput.skill1 || localInput.skill2 || localInput.useItem;
+        const hasAction = wantAttack || wantS1 || wantS2 || wantItem;
         const rate = (RN.Net.isFastServer ? 0.05 : 0.075);
         if (hasAction || dirSig !== this.lastDirSig || this.inputAccum >= rate) {
           this.lastDirSig = dirSig;
@@ -861,10 +879,10 @@
             st: Math.round(me.stamina),
             fg: me.fatigued ? 1 : 0,
             ia: localInput.interact ? 1 : 0,
-            ak: localInput.attack ? 1 : 0,
-            s1: localInput.skill1 ? 1 : 0,
-            s2: localInput.skill2 ? 1 : 0,
-            it: localInput.useItem ? 1 : 0,
+            ak: wantAttack ? 1 : 0,
+            s1: wantS1 ? 1 : 0,
+            s2: wantS2 ? 1 : 0,
+            it: wantItem ? 1 : 0,
             seq: me.posSeq
           });
         }
@@ -897,7 +915,13 @@
       if (p.skill2Cd > 0) p.skill2Cd = Math.max(0, p.skill2Cd - dt);
       if (p.attackCd > 0) p.attackCd = Math.max(0, p.attackCd - dt);
       if (p.attackAnim > 0) p.attackAnim = Math.max(0, p.attackAnim - dt);
-      if (p.stunTimer > 0) p.stunTimer = Math.max(0, p.stunTimer - dt);
+      if (p.stunTimer > 0) {
+        p.stunTimer = Math.max(0, p.stunTimer - dt);
+        if (p.stunTimer <= 0 && p.isWarden) {
+          p.stunImmuneTimer = C.STUN_IMMUNE_AFTER;
+        }
+      }
+      if (p.stunImmuneTimer > 0) p.stunImmuneTimer = Math.max(0, p.stunImmuneTimer - dt);
       if (p.trappedTimer > 0) p.trappedTimer = Math.max(0, p.trappedTimer - dt);
       if (p.slowTimer > 0) p.slowTimer = Math.max(0, p.slowTimer - dt);
       if (p.boostTimer > 0) p.boostTimer = Math.max(0, p.boostTimer - dt);
@@ -915,6 +939,7 @@
         p.moving = false;
         if (p.banishedTimer <= 0) {
           p.hp = p.maxHp;
+          p.stunImmuneTimer = C.STUN_IMMUNE_AFTER;
           this.emitCallout(p.x, p.y - 0.7, '👹 ÁC LINH HỒI PHỤC!', '#ff5252', isOnlineHost);
         }
         return;
@@ -926,14 +951,25 @@
         return;
       }
 
-      // Downed Runner bleedout countdown
+      // Captured Runner (1st strike: sealed in chains waiting for teammate rescue!)
+      if (p.status === 'captured') {
+        p.moving = false;
+        p.captureTimer -= dt;
+        if (p.captureTimer <= 0) {
+          p.status = 'dead';
+          p.captureCount = C.MAX_CAPTURES;
+          this.playSfxAndSync('banish', isOnlineHost);
+          this.emitBurst(p.x, p.y, '#ff1744', 28, isOnlineHost);
+          this.emitCallout(p.x, p.y - 0.7, `💀 ${p.name} HẾT SINH LỰC — HỒN TAN!`, '#ff5252', isOnlineHost);
+        }
+        return;
+      }
+
+      // Downed Runner bleedout countdown -> triggers Capture (1st) or Death (2nd)
       if (p.status === 'downed') {
         p.bleedTimer -= dt;
         if (p.bleedTimer <= 0) {
-          p.status = 'dead';
-          this.playSfxAndSync('banish', isOnlineHost);
-          this.emitBurst(p.x, p.y, '#ff5252', 24);
-          this.emitCallout(p.x, p.y - 0.6, `💀 ${p.name} BỊ PHONG ẤN!`, '#ff8a80', isOnlineHost);
+          this.captureRunner(p, isOnlineHost);
           return;
         }
       }
@@ -993,11 +1029,11 @@
           p.fatigued = rs.fg;
           if (p.moving) p.animTime += dt;
 
-          // Consume one-shot actions from remote client
-          if (rs.attack) { rs.attack = false; if (p.isWarden) this.performWardenAttack(p, isOnlineHost); }
-          if (rs.s1) { rs.s1 = false; this.performSkill1(p, isOnlineHost); }
-          if (rs.s2) { rs.s2 = false; if (p.isWarden) this.performWardenSkill2(p, isOnlineHost); }
-          if (rs.item) { rs.item = false; if (!p.isWarden) this.useRunnerGear(p, isOnlineHost); }
+          // Consume one-shot actions from remote client WITH strict cooldown checks!
+          if (rs.attack) { rs.attack = false; if (p.isWarden && p.attackCd <= 0) this.performWardenAttack(p, isOnlineHost); }
+          if (rs.s1) { rs.s1 = false; if (p.skill1Cd <= 0) this.performSkill1(p, isOnlineHost); }
+          if (rs.s2) { rs.s2 = false; if (p.isWarden && p.skill2Cd <= 0) this.performWardenSkill2(p, isOnlineHost); }
+          if (rs.item) { rs.item = false; if (!p.isWarden && p.gear) this.useRunnerGear(p, isOnlineHost); }
           if (rs.interact) { this.handleInteract(p, dt, isOnlineHost); }
         }
         this.checkGateEscape(p, isOnlineHost);
@@ -1217,9 +1253,11 @@
       p.interactProg = 0;
 
       if (p.isWarden) {
-        const downed = st.players.find(o => !o.isWarden && o.status === 'downed' && Math.hypot(o.x - p.x, o.y - p.y) < 1.55);
+        const downed = st.players.find(o => !o.isWarden && o.status === 'downed' && Math.hypot(o.x - p.x, o.y - p.y) < 1.65);
         if (downed) {
-          p.interactLabel = `[F] Phong Ấn ${downed.name}`;
+          p.interactLabel = downed.captureCount >= 1
+            ? `[F] BẮT LẦN 2 — KẾT LIỄU ${downed.name}!`
+            : `[F] Bắt Trói Hồn ${downed.name} (Lần 1/2)`;
           p.interactProg = downed.banishProg;
         }
         return;
@@ -1227,11 +1265,13 @@
 
       if (p.status !== 'alive') return;
 
-      // 1. Revive downed teammate
-      const downed = st.players.find(o => o !== p && !o.isWarden && o.status === 'downed' && Math.hypot(o.x - p.x, o.y - p.y) < 1.65);
-      if (downed) {
-        p.interactLabel = `[F] Cứu ${downed.name}`;
-        p.interactProg = downed.reviveProg;
+      // 1. Rescue captured or revive downed teammate
+      const needHelp = st.players.find(o => o !== p && !o.isWarden && (o.status === 'captured' || o.status === 'downed') && Math.hypot(o.x - p.x, o.y - p.y) < 1.8);
+      if (needHelp) {
+        p.interactLabel = needHelp.status === 'captured'
+          ? `[F] Giải Cứu ${needHelp.name} khỏi Xích Phong Ấn!`
+          : `[F] Cứu Dậy ${needHelp.name}`;
+        p.interactProg = needHelp.reviveProg;
         return;
       }
 
@@ -1315,10 +1355,10 @@
 
     maybeBotSkillCheck(p, kind, obj, dt, isOnlineHost) {
       if (!p.isBot) return;
-      if (!p._botScTimer) p._botScTimer = 2.0 + Math.random() * 1.4;
+      if (!p._botScTimer) p._botScTimer = 2.6 + Math.random() * 1.6;
       p._botScTimer -= dt;
       if (p._botScTimer > 0) return;
-      p._botScTimer = 2.1 + Math.random() * 1.5;
+      p._botScTimer = 2.7 + Math.random() * 1.7;
       const diff = this.state.difficulty || 'normal';
       const missRate = diff === 'hard' ? 0.06 : (diff === 'easy' ? 0.25 : 0.14);
       const r = Math.random();
@@ -1326,25 +1366,52 @@
       this.applySkillCheckOutcome(p, kind, obj.id, out, isOnlineHost);
     }
 
+    captureRunner(target, isOnlineHost) {
+      const C = this.C;
+      target.captureCount = (target.captureCount || 0) + 1;
+      target.reviveProg = 0;
+      target.banishProg = 0;
+      target.bleedTimer = C.BLEEDOUT_TIME;
+
+      if (target.captureCount >= C.MAX_CAPTURES) {
+        // 2nd capture -> INSTANT DEATH!
+        target.status = 'dead';
+        target.captureTimer = 0;
+        this.playSfxAndSync('banish', isOnlineHost);
+        this.emitBurst(target.x, target.y, '#ff1744', 32, isOnlineHost);
+        this.emitRing(target.x, target.y, 0.2, 3.4, '#ff1744', 0.55, isOnlineHost);
+        this.emitPing(target.x, target.y, '#ff1744', `💀 ${target.name} BỊ BẮT LẦN 2 — CHẾT!`, isOnlineHost);
+        this.emitCallout(target.x, target.y - 0.75, `💀 BỊ BẮT LẦN 2 — HỒN TAN!`, '#ff5252', isOnlineHost);
+        this.emitShake(11, isOnlineHost);
+      } else {
+        // 1st capture -> Trapped in spirit chains, teammates can rescue!
+        target.status = 'captured';
+        target.captureTimer = C.CAPTURE_SURVIVE_TIME;
+        this.playSfxAndSync('trap_snap', isOnlineHost);
+        this.emitBurst(target.x, target.y, '#ff7043', 26, isOnlineHost);
+        this.emitRing(target.x, target.y, 0.2, 3.0, '#ff7043', 0.5, isOnlineHost);
+        this.emitPing(target.x, target.y, '#ff9100', `⛓️ ${target.name} BỊ BẮT (1/2) — CỨU MAU!`, isOnlineHost);
+        this.emitCallout(target.x, target.y - 0.75, `⛓️ BỊ BẮT LẦN 1! ĐỒNG ĐỘI CỨU NGAY!`, '#ffab40', isOnlineHost);
+        this.emitShake(9, isOnlineHost);
+      }
+    }
+
     handleInteract(p, dt, isOnlineHost) {
       const st = this.state;
       const C = this.C;
       const D = this.D;
 
-      // Warden holding [F] near a downed runner -> Quick Banish!
+      // Warden holding [F] near a downed runner -> Capture (1st time = sealed & rescuable, 2nd time = DEATH!)
       if (p.isWarden) {
-        const downed = st.players.find(o => !o.isWarden && o.status === 'downed' && Math.hypot(o.x - p.x, o.y - p.y) < 1.55);
+        const downed = st.players.find(o => !o.isWarden && o.status === 'downed' && Math.hypot(o.x - p.x, o.y - p.y) < 1.65);
         if (!downed) return false;
-        downed.banishProg = Math.min(1, downed.banishProg + dt / C.BANISH_TIME);
-        p.interactLabel = `Đang Phong Ấn ${downed.name}...`;
+        downed.banishProg = Math.min(1, downed.banishProg + dt / C.CAPTURE_TIME);
+        p.interactLabel = downed.captureCount >= 1
+          ? `Đang bắt kết liễu ${downed.name} (Lần 2)...`
+          : `Đang bắt trói ${downed.name} (Lần 1)...`;
         p.interactProg = downed.banishProg;
         if (downed.banishProg >= 1) {
-          downed.status = 'dead';
-          downed.bleedTimer = 0;
-          this.playSfxAndSync('banish', isOnlineHost);
-          this.emitBurst(downed.x, downed.y, '#ff1744', 28);
-          this.emitRing(downed.x, downed.y, 0.2, 2.8, '#ff5252', 0.45, isOnlineHost);
-          this.emitCallout(downed.x, downed.y - 0.6, `💀 PHONG ẤN ${downed.name}!`, '#ff5252', isOnlineHost);
+          this.captureRunner(downed, isOnlineHost);
         }
         return true;
       }
@@ -1352,23 +1419,31 @@
       if (p.status !== 'alive') return false;
       const roleDef = D.ROLE_BY_ID[p.roleId] || D.RUNNER_ROLES[0];
 
-      // 1. Revive downed teammate
-      const downed = st.players.find(o => o !== p && !o.isWarden && o.status === 'downed' && Math.hypot(o.x - p.x, o.y - p.y) < 1.65);
-      if (downed) {
-        downed.reviveProg = Math.min(1, downed.reviveProg + (dt / C.REVIVE_TIME) * roleDef.reviveSpeed);
-        p.interactLabel = `Đang cứu ${downed.name}...`;
-        p.interactProg = downed.reviveProg;
-        if (downed.reviveProg >= 1) {
-          downed.status = 'alive';
-          downed.hp = Math.round(downed.maxHp * 0.55);
-          downed.bleedTimer = C.BLEEDOUT_TIME;
-          downed.reviveProg = 0;
-          downed.banishProg = 0;
-          downed.boostTimer = 1.6;
+      // 1. Rescue captured or revive downed teammate!
+      const needHelp = st.players.find(o => o !== p && !o.isWarden && (o.status === 'captured' || o.status === 'downed') && Math.hypot(o.x - p.x, o.y - p.y) < 1.8);
+      if (needHelp) {
+        const wasCaptured = needHelp.status === 'captured';
+        needHelp.reviveProg = Math.min(1, needHelp.reviveProg + (dt / C.REVIVE_TIME) * roleDef.reviveSpeed);
+        p.interactLabel = wasCaptured ? `Đang giải cứu ${needHelp.name}...` : `Đang cứu ${needHelp.name}...`;
+        p.interactProg = needHelp.reviveProg;
+        if (needHelp.reviveProg >= 1) {
+          needHelp.status = 'alive';
+          needHelp.hp = Math.round(needHelp.maxHp * (wasCaptured ? 0.70 : 0.55));
+          needHelp.bleedTimer = C.BLEEDOUT_TIME;
+          needHelp.captureTimer = C.CAPTURE_SURVIVE_TIME;
+          needHelp.reviveProg = 0;
+          needHelp.banishProg = 0;
+          needHelp.boostTimer = wasCaptured ? 2.2 : 1.6;
           st.stats.revives++;
           this.playSfxAndSync('revive', isOnlineHost);
-          this.emitBurst(downed.x, downed.y, '#69f0ae', 20);
-          this.emitCallout(downed.x, downed.y - 0.6, '💚 CỨU THÀNH CÔNG!', '#69f0ae', isOnlineHost);
+          this.emitBurst(needHelp.x, needHelp.y, '#69f0ae', 22, isOnlineHost);
+          this.emitCallout(
+            needHelp.x,
+            needHelp.y - 0.65,
+            wasCaptured ? '⛓️‍💥 GIẢI CỨU! (Lần bắt sau sẽ CHẾT!)' : '💚 CỨU THÀNH CÔNG!',
+            '#69f0ae',
+            isOnlineHost
+          );
         }
         return true;
       }
@@ -1400,7 +1475,7 @@
           this.emitBurst(altar.x, altar.y, relicObj ? relicObj.color : '#ffd54f', 22, isOnlineHost);
           this.emitRing(altar.x, altar.y, 0.3, 3.0, '#ffd54f', 0.5, isOnlineHost);
           this.emitPing(altar.x, altar.y, '#ffca28', '🕯️ DÂNG LỄ VẬT!', isOnlineHost);
-          this.emitCallout(altar.x, altar.y - 0.65, `✨ DÂNG ${relicObj ? relicObj.name.toUpperCase() : 'LỄ VẬT'}! +38%`, '#ffd54f', isOnlineHost);
+          this.emitCallout(altar.x, altar.y - 0.65, `✨ DÂNG ${relicObj ? relicObj.name.toUpperCase() : 'LỄ VẬT'}! +25%`, '#ffd54f', isOnlineHost);
         }
 
         // Check Pháp Sư ward bonus
@@ -1452,9 +1527,10 @@
 
     // ==================== COMBAT, SKILLS & GEAR ====================
     performWardenAttack(w, isOnlineHost) {
+      if (!w || !w.isWarden || w.attackCd > 0 || w.stunTimer > 0 || w.banishedTimer > 0) return;
       const st = this.state;
       const wDef = this.D.WARDEN_BY_ID[w.wardenId] || this.D.WARDENS[0];
-      w.attackCd = st.endgame ? wDef.attackCd * 0.85 : wDef.attackCd;
+      w.attackCd = st.endgame ? wDef.attackCd * 0.90 : wDef.attackCd;
       w.attackAnim = 0.34;
       this.playSfxAndSync('slash', isOnlineHost);
       this.emitRing(w.x + w.facingX * 0.65, w.y + w.facingY * 0.65, 0.25, wDef.attackRange * 0.85, '#ff5252', 0.25, isOnlineHost);
@@ -1512,39 +1588,44 @@
     damageAndStunWarden(w, dmg, stunSec, knockFromX, knockFromY, label, isOnlineHost) {
       const st = this.state;
       w.hp = Math.max(0, w.hp - dmg);
-      w.stunTimer = Math.max(w.stunTimer, stunSec);
       w.hurtFlash = 0.5;
-      st.stats.stuns++;
 
-      const dx = w.x - knockFromX, dy = w.y - knockFromY;
-      const d = Math.hypot(dx, dy) || 1;
-      w.dashVx = (dx / d) * 7.8;
-      w.dashVy = (dy / d) * 7.8;
-      w.dashTimer = 0.22;
-      this.syncForcePos(w, isOnlineHost);
+      // Prevent back-to-back stunlock spam against the Warden!
+      const blockedStun = w.stunImmuneTimer > 0;
+      if (!blockedStun) {
+        w.stunTimer = Math.max(w.stunTimer, stunSec);
+        st.stats.stuns++;
+        const dx = w.x - knockFromX, dy = w.y - knockFromY;
+        const d = Math.hypot(dx, dy) || 1;
+        w.dashVx = (dx / d) * 7.2;
+        w.dashVy = (dy / d) * 7.2;
+        w.dashTimer = 0.20;
+        this.syncForcePos(w, isOnlineHost);
+      }
 
       this.playSfxAndSync('shockwave', isOnlineHost);
-      this.emitBurst(w.x, w.y, '#ffd54f', 22);
+      this.emitBurst(w.x, w.y, '#ffd54f', 20, isOnlineHost);
       this.emitRing(w.x, w.y, 0.2, 2.5, '#ffeb3b', 0.42, isOnlineHost);
-      this.emitCallout(w.x, w.y - 0.7, label, '#ffeb3b', isOnlineHost);
-      this.emitShake(8, isOnlineHost);
+      this.emitCallout(w.x, w.y - 0.7, blockedStun ? `🛡️ KHÁNG CHOÁNG (-${dmg} HP)` : label, blockedStun ? '#ffab91' : '#ffeb3b', isOnlineHost);
+      this.emitShake(7, isOnlineHost);
 
       if (w.hp <= 0 && w.banishedTimer <= 0) {
         w.banishedTimer = this.C.WARDEN_BANISH_STUN;
         this.playSfxAndSync('ritual_done', isOnlineHost);
-        this.emitBurst(w.x, w.y, '#4fc3f7', 34);
+        this.emitBurst(w.x, w.y, '#4fc3f7', 34, isOnlineHost);
         this.emitCallout(w.x, w.y - 0.9, '⚡ ÁC LINH SUY YẾU! (5.5s)', '#4fc3f7', isOnlineHost);
         this.emitShake(12, isOnlineHost);
       }
     }
 
     performSkill1(p, isOnlineHost) {
+      if (!p || p.skill1Cd > 0 || p.stunTimer > 0 || p.trappedTimer > 0 || p.banishedTimer > 0 || p.status !== 'alive') return;
       const st = this.state;
       const D = this.D;
 
       if (p.isWarden) {
         const wDef = D.WARDEN_BY_ID[p.wardenId] || D.WARDENS[0];
-        p.skill1Cd = st.endgame ? wDef.skill1Cd * 0.78 : wDef.skill1Cd;
+        p.skill1Cd = st.endgame ? wDef.skill1Cd * 0.90 : wDef.skill1Cd;
 
         if (wDef.id === 'co_hon') {
           const fl = Math.hypot(p.facingX, p.facingY) || 1;
@@ -1552,10 +1633,10 @@
           p.ghostVy = p.facingY / fl;
           p.ghostDashTimer = 0.56;
           this.playSfxAndSync('stealth', isOnlineHost);
-          this.emitBurst(p.x, p.y, '#80deea', 20);
+          this.emitBurst(p.x, p.y, '#80deea', 20, isOnlineHost);
           this.emitCallout(p.x, p.y - 0.65, '👻 ĐỘN THỔ XUYÊN TƯỜNG!', '#80deea', isOnlineHost);
         } else if (wDef.id === 'ong_ke') {
-          if (st.traps.length >= 4) st.traps.shift();
+          if (st.traps.length >= 3) st.traps.shift();
           st.traps.push({ id: st.nextEntityId++, x: p.x, y: p.y, life: 55, triggered: false });
           this.playSfxAndSync('pickup', isOnlineHost);
           this.emitRing(p.x, p.y, 0.2, 1.3, '#ff7043', 0.35, isOnlineHost);
@@ -1601,15 +1682,15 @@
         this.emitCallout(p.x, p.y - 0.65, '👁️ CẢM ỨNG TÂM LINH!', '#4fc3f7', isOnlineHost);
       } else if (rDef.id === 'chien_binh') {
         const fl = Math.hypot(p.facingX, p.facingY) || 1;
-        p.dashVx = (p.facingX / fl) * 10.6;
-        p.dashVy = (p.facingY / fl) * 10.6;
-        p.dashTimer = 0.26;
+        p.dashVx = (p.facingX / fl) * 10.2;
+        p.dashVy = (p.facingY / fl) * 10.2;
+        p.dashTimer = 0.24;
         this.playSfxAndSync('dash', isOnlineHost);
-        this.emitBurst(p.x, p.y, '#ffb74d', 16);
+        this.emitBurst(p.x, p.y, '#ffb74d', 16, isOnlineHost);
         this.emitCallout(p.x, p.y - 0.65, '💥 XUNG KÍCH TRỪ MA!', '#ffca28', isOnlineHost);
         const w = st.players[st.wardenSlot];
-        if (w && Math.hypot(w.x - p.x, w.y - p.y) < 3.2) {
-          this.damageAndStunWarden(w, 45, 2.2, p.x, p.y, '💥 HÚC CHOÁNG 2.2s!', isOnlineHost);
+        if (w && Math.hypot(w.x - p.x, w.y - p.y) < 3.0) {
+          this.damageAndStunWarden(w, 35, 1.7, p.x, p.y, '💥 HÚC CHOÁNG 1.7s!', isOnlineHost);
         }
       } else if (rDef.id === 'ho_tro') {
         this.playSfxAndSync('revive', isOnlineHost);
@@ -1619,16 +1700,17 @@
           if (!ally.isWarden && ally.status === 'alive' && Math.hypot(ally.x - p.x, ally.y - p.y) < 4.8) {
             ally.hp = Math.min(ally.maxHp, ally.hp + 38);
             ally.slowTimer = 0;
-            this.emitBurst(ally.x, ally.y, '#69f0ae', 12);
+            this.emitBurst(ally.x, ally.y, '#69f0ae', 12, isOnlineHost);
           }
         }
       }
     }
 
     performWardenSkill2(w, isOnlineHost) {
+      if (!w || !w.isWarden || w.skill2Cd > 0 || w.stunTimer > 0 || w.banishedTimer > 0) return;
       const st = this.state;
       const wDef = this.D.WARDEN_BY_ID[w.wardenId] || this.D.WARDENS[0];
-      w.skill2Cd = st.endgame ? wDef.skill2Cd * 0.78 : wDef.skill2Cd;
+      w.skill2Cd = st.endgame ? wDef.skill2Cd * 0.90 : wDef.skill2Cd;
 
       if (wDef.id === 'co_hon') {
         this.playSfxAndSync('ghost_scream', isOnlineHost);
@@ -1638,22 +1720,22 @@
         for (const r of st.players) {
           if (!r.isWarden && r.status === 'alive' && Math.hypot(r.x - w.x, r.y - w.y) < 9.0) {
             r.revealedTimer = Math.max(r.revealedTimer, 4.5);
-            r.slowTimer = Math.max(r.slowTimer, 2.4);
+            r.slowTimer = Math.max(r.slowTimer, 2.2);
             this.emitPing(r.x, r.y, '#ff5252', '😱 BỊ LỘ!', isOnlineHost);
           }
         }
       } else if (wDef.id === 'ong_ke') {
-        w.huntAuraTimer = 5.5;
+        w.huntAuraTimer = 5.0;
         this.playSfxAndSync('ghost_scream', isOnlineHost);
         this.emitRing(w.x, w.y, 0.4, 5.5, '#ff7043', 0.5, isOnlineHost);
         this.emitCallout(w.x, w.y - 0.7, '👁️ HỒN NHÃN TRUY TUNG!', '#ffab91', isOnlineHost);
         for (const r of st.players) {
           if (!r.isWarden && (r.status === 'alive' || r.status === 'downed')) {
-            r.revealedTimer = Math.max(r.revealedTimer, 5.5);
+            r.revealedTimer = Math.max(r.revealedTimer, 5.0);
           }
         }
       } else if (wDef.id === 'ma_troi') {
-        st.blackoutTimer = 5.2;
+        st.blackoutTimer = 4.8;
         this.playSfxAndSync('ghost_scream', isOnlineHost);
         this.emitRing(w.x, w.y, 0.5, 8.0, '#76ff03', 0.6, isOnlineHost);
         this.emitShake(8, isOnlineHost);
@@ -1662,6 +1744,7 @@
     }
 
     useRunnerGear(p, isOnlineHost) {
+      if (!p || p.isWarden || p.status !== 'alive' || !p.gear || p.stunTimer > 0 || p.trappedTimer > 0) return;
       const st = this.state;
       const g = p.gear;
       if (!g) return;
@@ -1760,8 +1843,8 @@
             if (r.isWarden || r.status !== 'alive') continue;
             if (Math.hypot(r.x - pr.x, r.y - pr.y) < 0.8) {
               hitRunner = true;
-              r.slowTimer = Math.max(r.slowTimer, 2.2);
-              this.damageRunner(r, 32, '🔥 TRÚNG MA TRƠI! -32 HP', isOnlineHost);
+              r.slowTimer = Math.max(r.slowTimer, 2.0);
+              this.damageRunner(r, 26, '🔥 TRÚNG MA TRƠI! -26 HP', isOnlineHost);
               break;
             }
           }
@@ -1856,7 +1939,7 @@
         // Smart Warden Skills!
         if (bot.skill1Cd <= 0 && Math.random() < cfg.skillChance * dt * 2.5) {
           if (wDef.id === 'co_hon' && chase && bestD > 3.2 && bestD < 7.8) skill1 = true;
-          if (wDef.id === 'ong_ke' && st.traps.length < 4) {
+          if (wDef.id === 'ong_ke' && st.traps.length < 3) {
             const nearPoi = st.map.altars.some(a => !a.done && Math.hypot(a.x - bot.x, a.y - bot.y) < 3.0)
               || (st.endgame && st.map.gates.some(g => Math.hypot(g.x - bot.x, g.y - bot.y) < 3.2));
             if (nearPoi) skill1 = true;
@@ -1928,13 +2011,13 @@
         return { dx: dx / l, dy: dy / l, sprint: !bot.fatigued && bot.stamina > 20, interact: false, attack: false, skill1, skill2: false, useItem, speedFactor: cfg.speed };
       }
 
-      // Priority 1: Rescue downed teammate if Warden is not camping them!
-      const downedAlly = st.players.find(o => o !== bot && !o.isWarden && o.status === 'downed' && (!w || Math.hypot(w.x - o.x, w.y - o.y) > 4.2));
-      if (downedAlly && (bot.roleId === 'ho_tro' || Math.hypot(downedAlly.x - bot.x, downedAlly.y - bot.y) < 14)) {
-        if (Math.hypot(downedAlly.x - bot.x, downedAlly.y - bot.y) < 1.45) {
+      // Priority 1: Rescue captured (1st strike!) or downed teammate if Warden is not camping them!
+      const helpAlly = st.players.find(o => o !== bot && !o.isWarden && (o.status === 'captured' || o.status === 'downed') && (!w || Math.hypot(w.x - o.x, w.y - o.y) > 4.5));
+      if (helpAlly && (helpAlly.status === 'captured' || bot.roleId === 'ho_tro' || Math.hypot(helpAlly.x - bot.x, helpAlly.y - bot.y) < 18)) {
+        if (Math.hypot(helpAlly.x - bot.x, helpAlly.y - bot.y) < 1.65) {
           return { dx: 0, dy: 0, sprint: false, interact: true, attack: false, skill1, skill2: false, useItem, speedFactor: cfg.speed };
         }
-        return this.steerBotTo(bot, mem, bx, by, Math.floor(downedAlly.x), Math.floor(downedAlly.y), cfg, true, skill1, useItem);
+        return this.steerBotTo(bot, mem, bx, by, Math.floor(helpAlly.x), Math.floor(helpAlly.y), cfg, true, skill1, useItem);
       }
 
       // Priority 2: Endgame -> Open/Escape via safest gate!
@@ -2054,14 +2137,15 @@
         if (st.noisePings[i].life <= 0) st.noisePings.splice(i, 1);
       }
 
-      // Auto-pick spectated target if viewer escaped or died
+      // Auto-pick spectated target if viewer escaped or died (keep following while captured so they watch rescues!)
       let camTarget = st.players[st.spectateSlot] || st.players[viewerSlot] || st.players[0];
       const self = st.players[viewerSlot];
-      if (self && (self.status === 'alive' || self.status === 'downed')) {
+      const activeSt = (s) => s === 'alive' || s === 'downed' || s === 'captured';
+      if (self && activeSt(self.status)) {
         st.spectateSlot = viewerSlot;
         camTarget = self;
-      } else if (!camTarget || (camTarget.status !== 'alive' && camTarget.status !== 'downed')) {
-        const alive = st.players.find(p => p.status === 'alive' || p.status === 'downed');
+      } else if (!camTarget || !activeSt(camTarget.status)) {
+        const alive = st.players.find(p => activeSt(p.status));
         if (alive) {
           st.spectateSlot = alive.index;
           camTarget = alive;
@@ -2188,7 +2272,8 @@
           +p.trappedTimer.toFixed(1), +p.slowTimer.toFixed(1), +p.boostTimer.toFixed(1),
           +p.vx.toFixed(1), +p.vy.toFixed(1), p.posSeq, +p.ghostDashTimer.toFixed(2),
           +p.senseTimer.toFixed(1), +p.huntAuraTimer.toFixed(1), +p.revealedTimer.toFixed(1),
-          +p.banishedTimer.toFixed(1), +p.attackAnim.toFixed(2), +p.reviveProg.toFixed(2), +p.banishProg.toFixed(2)
+          +p.banishedTimer.toFixed(1), +p.attackAnim.toFixed(2), +p.reviveProg.toFixed(2), +p.banishProg.toFixed(2),
+          +p.attackCd.toFixed(1), p.captureCount || 0, +p.captureTimer.toFixed(1)
         ])
       });
     }

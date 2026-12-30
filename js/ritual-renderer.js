@@ -703,27 +703,29 @@
         ctx.restore();
       }
 
-      // Through-fog Player Auras (Downed SOS for allies, Revealed/Hunt Aura, Trinh Sát Sense!)
+      // Through-fog Player Auras (Captured / Downed SOS for allies, Revealed/Hunt Aura!)
       for (const p of st.players) {
         if (p === viewer || p.status === 'escaped' || p.status === 'dead') continue;
+        const isCaptured = !viewer.isWarden && !p.isWarden && p.status === 'captured';
         const showDowned = !viewer.isWarden && !p.isWarden && p.status === 'downed';
         const showRevealed = p.revealedTimer > 0 && (p.isWarden !== viewer.isWarden);
-        const showSenseChest = !viewer.isWarden && viewer.senseTimer > 0;
-        if (showDowned || showRevealed) {
+        if (isCaptured || showDowned || showRevealed) {
           const px = p.x * TILE, py = p.y * TILE;
-          const pulse = 18 + Math.sin(time * 10) * 4;
+          const pulse = 20 + Math.sin(time * 10) * 4;
           ctx.save();
-          ctx.strokeStyle = showDowned ? '#ff5252' : '#ffd54f';
-          ctx.lineWidth = 2.8;
-          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = isCaptured ? '#ff9100' : (showDowned ? '#ff5252' : '#ffd54f');
+          ctx.lineWidth = 3;
+          ctx.setLineDash([6, 4]);
           ctx.beginPath(); ctx.arc(px, py - 4, pulse, 0, Math.PI * 2); ctx.stroke();
-          ctx.font = '800 12px "Baloo 2", sans-serif';
+          ctx.font = '800 12.5px "Baloo 2", sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillStyle = showDowned ? '#ff8a80' : '#ffd54f';
-          ctx.fillText(showDowned ? `🆘 CỨU ${p.name} (${Math.ceil(p.bleedTimer)}s)` : `👁️ ${p.name}`, px, py - 28);
+          ctx.fillStyle = isCaptured ? '#ffd180' : (showDowned ? '#ff8a80' : '#ffd54f');
+          const txt = isCaptured
+            ? `⛓️ GIẢI CỨU ${p.name} (${Math.ceil(p.captureTimer)}s)!`
+            : (showDowned ? `🆘 CỨU ${p.name} (${Math.ceil(p.bleedTimer)}s)` : `👁️ ${p.name}`);
+          ctx.fillText(txt, px, py - 30);
           ctx.restore();
         }
-        void showSenseChest;
       }
 
       // Trinh Sát Sense: highlight unopened chests & unfinished altars through darkness!
@@ -834,15 +836,32 @@
         });
       } else {
         const rDef = D.ROLE_BY_ID[p.roleId] || D.RUNNER_ROLES[0];
+        // Spirit Seal Circle under Captured Runner (1st capture!)
+        if (p.status === 'captured') {
+          ctx.save();
+          const sealR = 25 + Math.sin(time * 6) * 2.5;
+          ctx.fillStyle = 'rgba(213, 0, 0, 0.22)';
+          ctx.strokeStyle = '#ff5252';
+          ctx.lineWidth = 2.6;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath(); ctx.arc(px, py + 4, sealR, time * 1.4, time * 1.4 + Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
         drawRitualRunnerSprite(ctx, rDef, px, py, {
           facingX: p.facingX,
           facingY: p.facingY,
           moving: p.moving,
           animTime: p.animTime,
           downed: p.status === 'downed',
-          trapped: p.trappedTimer > 0,
+          trapped: p.trappedTimer > 0 || p.status === 'captured',
           hurt: p.hurtFlash > 0
         });
+        if (p.status === 'captured') {
+          ctx.font = '18px "Segoe UI Emoji", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('⛓️', px, py - 28 + Math.sin(time * 7) * 2);
+        }
       }
 
       // HP Bar & Nameplate (only when not hidden in bush)
@@ -851,14 +870,16 @@
         const barY = py + 20;
         ctx.fillStyle = 'rgba(0,0,0,0.7)';
         ctx.beginPath(); ctx.roundRect(px - bw / 2, barY, bw, bh, 2.5); ctx.fill();
-        const hpPct = p.status === 'downed'
-          ? RN.clamp(p.bleedTimer / C.BLEEDOUT_TIME, 0, 1)
-          : RN.clamp(p.hp / p.maxHp, 0, 1);
-        ctx.fillStyle = p.isWarden ? '#ff5252' : (p.status === 'downed' ? '#ff9100' : (hpPct > 0.45 ? '#69f0ae' : '#ff5252'));
+        const hpPct = p.status === 'captured'
+          ? RN.clamp(p.captureTimer / C.CAPTURE_SURVIVE_TIME, 0, 1)
+          : (p.status === 'downed'
+            ? RN.clamp(p.bleedTimer / C.BLEEDOUT_TIME, 0, 1)
+            : RN.clamp(p.hp / p.maxHp, 0, 1));
+        ctx.fillStyle = p.isWarden ? '#ff5252' : (p.status === 'captured' ? '#ff6d00' : (p.status === 'downed' ? '#ff9100' : (hpPct > 0.45 ? '#69f0ae' : '#ff5252')));
         ctx.beginPath(); ctx.roundRect(px - bw / 2, barY, bw * hpPct, bh, 2.5); ctx.fill();
 
         // Carried Relic badge above head
-        if (!p.isWarden && p.relic) {
+        if (!p.isWarden && p.relic && p.status !== 'captured') {
           const rObj = D.RELICS.find(r => r.id === p.relic);
           if (rObj) {
             ctx.font = '15px "Segoe UI Emoji", sans-serif';
@@ -867,14 +888,15 @@
           }
         }
 
-        // Name & Role
+        // Name & Role (show 1/2 warning strike if already captured once!)
         ctx.font = '700 11px "Baloo 2", sans-serif';
         ctx.textAlign = 'center';
         ctx.lineWidth = 3;
         ctx.strokeStyle = 'rgba(0,0,0,0.9)';
-        const lbl = p.isWarden ? `👻 ${p.name}` : p.name;
+        const strike = (!p.isWarden && p.captureCount >= 1) ? ' ⚠️1/2' : '';
+        const lbl = p.isWarden ? `👻 ${p.name}` : `${p.name}${strike}`;
         ctx.strokeText(lbl, px, barY + 15);
-        ctx.fillStyle = p.isWarden ? '#ff8a80' : (isSelf ? '#ffd54f' : '#ffffff');
+        ctx.fillStyle = p.isWarden ? '#ff8a80' : (p.captureCount >= 1 ? '#ffab40' : (isSelf ? '#ffd54f' : '#ffffff'));
         ctx.fillText(lbl, px, barY + 15);
       }
 
@@ -1004,8 +1026,8 @@
         st.map.altars.filter(a => !a.done).forEach(a => targets.push({ x: a.x, y: a.y, color: '#4fc3f7', icon: '🕯️' }));
       }
       if (!viewer.isWarden) {
-        st.players.filter(p => !p.isWarden && p.status === 'downed').forEach(p => {
-          targets.push({ x: p.x, y: p.y, color: '#ff5252', icon: '🆘' });
+        st.players.filter(p => !p.isWarden && (p.status === 'downed' || p.status === 'captured')).forEach(p => {
+          targets.push({ x: p.x, y: p.y, color: p.status === 'captured' ? '#ff9100' : '#ff5252', icon: p.status === 'captured' ? '⛓️' : '🆘' });
         });
       }
 
@@ -1083,7 +1105,7 @@
         if (p.status === 'escaped' || p.status === 'dead') continue;
         const show = (p === viewer) || (!viewer.isWarden && !p.isWarden) || p.revealedTimer > 0;
         if (!show) continue;
-        ctx.fillStyle = p === viewer ? '#ffd54f' : (p.isWarden ? '#ff1744' : (p.status === 'downed' ? '#ff9100' : '#80deea'));
+        ctx.fillStyle = p === viewer ? '#ffd54f' : (p.isWarden ? '#ff1744' : ((p.status === 'downed' || p.status === 'captured') ? '#ff9100' : '#80deea'));
         ctx.beginPath(); ctx.arc(mx + p.x * scale, my + p.y * scale, p === viewer ? 3.8 : 2.8, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
@@ -1113,6 +1135,21 @@
         ctx.font = '800 14px "Baloo 2", sans-serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(self.interactLabel, VW / 2, py + ph / 2);
+        ctx.restore();
+      }
+
+      // Captured Banner if self is currently trapped in 1st-strike spirit chains
+      if (self && self.status === 'captured') {
+        ctx.save();
+        const bw = 490, bh = 40, bx = (VW - bw) / 2, by = VH - 116;
+        ctx.fillStyle = 'rgba(38, 12, 14, 0.92)';
+        ctx.strokeStyle = '#ff9100';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 12); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ffd180';
+        ctx.font = '800 14.5px "Baloo 2", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(`⛓️ BỊ BẮT TRÓI HỒN (Lần 1/2 • Còn ${Math.ceil(self.captureTimer)}s) — Chờ đồng đội giữ [F] giải cứu!`, VW / 2, by + bh / 2);
         ctx.restore();
       }
 

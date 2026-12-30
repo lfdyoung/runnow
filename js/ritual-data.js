@@ -8,11 +8,11 @@
     TILE: 44,
     VIEW_W: RN.CFG.WIDTH,   // 1012
     VIEW_H: RN.CFG.HEIGHT,  // 660
-    MATCH_TIME: 300,        // 5 minutes for large map exploration & rituals
-    ENDGAME_TIME: 75,       // 75s escape phase once 3/3 rituals done
+    MATCH_TIME: 390,        // 6m30s for large map, longer chests/rituals & rescues
+    ENDGAME_TIME: 85,       // 85s escape phase once 3/3 rituals done
     RITUAL_TARGET: 3,       // 3 Altars to complete
     RUNNER_SPEED: 4.55,
-    WARDEN_SPEED: 4.78,
+    WARDEN_SPEED: 4.76,
     CRAWL_SPEED: 1.55,
     SPRINT_MULT: 1.38,
     STAMINA_MAX: 100,
@@ -20,13 +20,16 @@
     STAMINA_REGEN: 24,
     STAMINA_FATIGUE: 18,
     PLAYER_RADIUS: 0.34,
-    BLEEDOUT_TIME: 44,      // Downed bleedout seconds (more time on larger map!)
-    REVIVE_TIME: 3.0,       // Base revive seconds
-    BANISH_TIME: 4.4,       // Warden seal downed runner
-    CHEST_SEARCH_TIME: 6.8, // Longer chest opening time (sped up by hitting Green Zone!)
-    RITUAL_BASE_TIME: 19.0, // Ritual duration (sped up by Relic + Green Zone Skill Checks!)
-    RELIC_BONUS_PCT: 0.38,  // Offering a ritual relic adds +38% immediately!
-    GATE_OPEN_TIME: 7.5,    // Gate unseal duration (also supports Green Zone Skill Checks!)
+    BLEEDOUT_TIME: 46,      // Downed bleedout seconds before capture/death
+    CAPTURE_TIME: 2.3,      // Warden holds [F] on downed runner to Capture (1st) or Kill (2nd)
+    CAPTURE_SURVIVE_TIME: 52, // Captured (1st strike) runner survives 52s waiting for rescue!
+    REVIVE_TIME: 3.0,       // Base rescue/revive seconds
+    MAX_CAPTURES: 2,        // 1st capture = trói phong ấn (đồng đội cứu được), 2nd capture = CHẾT!
+    STUN_IMMUNE_AFTER: 3.8, // Warden brief stun-immunity after recovering to prevent stunlock!
+    CHEST_SEARCH_TIME: 13.5,// Longer chest opening time (sped up by Green Zone Skill Checks)
+    RITUAL_BASE_TIME: 34.0, // Longer praying/ritual duration (sped up by Relic + Skill Checks)
+    RELIC_BONUS_PCT: 0.25,  // Offering a ritual relic adds +25% immediately
+    GATE_OPEN_TIME: 11.0,   // Gate unseal duration (sped up by Green Zone Skill Checks)
     WARDEN_MAX_HP: 260,     // Warden HP (if depleted -> 5.5s Banish Stun!)
     WARDEN_BANISH_STUN: 5.5,
     VISION_RUNNER: 6.8,
@@ -69,7 +72,7 @@
       skillName: 'Vòng Trấn Tà',
       skillIcon: '☯️',
       skillDesc: 'Tạo kết giới 4.5s quanh mình: làm nghi thức +50% tốc độ & làm chậm Ác Linh bước vào.',
-      cooldown: 16
+      cooldown: 20
     },
     {
       id: 'trinh_sat',
@@ -91,7 +94,7 @@
       skillName: 'Cảm Ứng Tâm Linh',
       skillIcon: '👁️',
       skillDesc: 'Quét 5.5s hiện vị trí Rương nghi thức, Tế Đàn & lộ hào quang Ác Linh cho cả nhóm gần đó.',
-      cooldown: 15
+      cooldown: 20
     },
     {
       id: 'chien_binh',
@@ -105,15 +108,15 @@
       trim: '#ffb74d',
       skin: '#edc095',
       hair: '#1e1612',
-      maxHp: 125,
+      maxHp: 120,
       speedMult: 1.0,
       ritualSpeed: 0.9,
       reviveSpeed: 1.0,
       visionBonus: 0.2,
       skillName: 'Xung Kích Trừ Ma',
       skillIcon: '💥',
-      skillDesc: 'Lao vọt húc văng & làm choáng Ác Linh 2.2s (+45 sát thương trừ tà), cực mạnh để cứu bạn!',
-      cooldown: 14
+      skillDesc: 'Lao vọt húc văng & làm choáng Ác Linh 1.7s (+35 sát thương trừ tà), hồi chiêu 22s.',
+      cooldown: 22
     },
     {
       id: 'ho_tro',
@@ -135,7 +138,7 @@
       skillName: 'Khói Hương Hồi Sinh',
       skillIcon: '🌿',
       skillDesc: 'Tỏa khói thảo dược hồi +38 HP cho bản thân & đồng đội trong 4.8 ô, xóa làm chậm!',
-      cooldown: 16
+      cooldown: 22
     }
   ];
 
@@ -153,15 +156,15 @@
       speedMult: 1.02,
       attackRange: 1.58,
       attackDmg: 32,
-      attackCd: 1.35,
+      attackCd: 1.65,
       skill1Name: 'Độn Thổ Xuyên Tường',
       skill1Icon: '💨',
-      skill1Desc: 'Hóa bóng ma lướt cực nhanh 0.55s XUYÊN QUA TƯỜNG để đột kích & cắt góc!',
-      skill1Cd: 9.5,
+      skill1Desc: 'Hóa bóng ma lướt cực nhanh 0.55s XUYÊN QUA TƯỜNG để đột kích & cắt góc! (Hồi 16s)',
+      skill1Cd: 16,
       skill2Name: 'Tiếng Khóc Đoạt Hồn',
       skill2Icon: '🔊',
-      skill2Desc: 'Hét sóng oán linh bán kính 9 ô: làm lộ vị trí 4.5s & làm chậm Người Chạy 2.4s.',
-      skill2Cd: 14
+      skill2Desc: 'Hét sóng oán linh bán kính 9 ô: làm lộ vị trí 4.5s & làm chậm Người Chạy 2.2s. (Hồi 24s)',
+      skill2Cd: 24
     },
     {
       id: 'ong_ke',
@@ -175,15 +178,15 @@
       speedMult: 0.99,
       attackRange: 1.68,
       attackDmg: 38,
-      attackCd: 1.48,
+      attackCd: 1.80,
       skill1Name: 'Bẫy Chạc Ma',
       skill1Icon: '🕸️',
-      skill1Desc: 'Đặt bẫy linh hồn ẩn (tối đa 4): Người Chạy dẫm phải bị trói 2.6s, mất 20 HP & báo động toàn map!',
-      skill1Cd: 7.5,
+      skill1Desc: 'Đặt bẫy linh hồn ẩn (tối đa 3): Người Chạy dẫm phải bị trói 2.4s, mất 20 HP & báo động! (Hồi 15s)',
+      skill1Cd: 15,
       skill2Name: 'Hồn Nhãn Truy Tung',
       skill2Icon: '👁️',
-      skill2Desc: 'Cảm nhận hào quang đỏ của mọi Người Chạy trong 5.5s + tăng tốc săn mồi +16%.',
-      skill2Cd: 16
+      skill2Desc: 'Cảm nhận hào quang đỏ của mọi Người Chạy trong 5s + tăng tốc săn mồi +14%. (Hồi 26s)',
+      skill2Cd: 26
     },
     {
       id: 'ma_troi',
@@ -197,15 +200,15 @@
       speedMult: 1.01,
       attackRange: 1.62,
       attackDmg: 34,
-      attackCd: 1.38,
+      attackCd: 1.70,
       skill1Name: 'Cầu Lửa Ma Trơi',
       skill1Icon: '🔥',
-      skill1Desc: 'Phóng cầu lửa ma xanh bay xa 8 ô: trúng đích gây 32 DMG + làm chậm 2.2s!',
-      skill1Cd: 7.0,
+      skill1Desc: 'Phóng cầu lửa ma xanh bay xa 8 ô: trúng đích gây 26 DMG + làm chậm 2s! (Hồi 14s)',
+      skill1Cd: 14,
       skill2Name: 'Màn Đêm Tắt Đèn',
       skill2Icon: '🌑',
-      skill2Desc: 'Dập tắt đèn pin Phe Chạy (tầm nhìn thu hẹp tối đa) trong 5.2s + tăng tốc Ác Linh +20%!',
-      skill2Cd: 18
+      skill2Desc: 'Dập tắt đèn pin Phe Chạy trong 4.8s + tăng tốc Ác Linh +18%! (Hồi 28s)',
+      skill2Cd: 28
     }
   ];
 
