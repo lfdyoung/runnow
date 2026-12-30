@@ -253,6 +253,19 @@
           this.tone(175, 0.24, 'sawtooth', 0.14, 68);
           this.tone(135, 0.20, 'square', 0.09, 58, 0.06);
           break;
+        case 'stairs':
+          this.noise(0.06, 0.10, 520, 0);
+          this.tone(160, 0.06, 'triangle', 0.09, 130, 0);
+          this.noise(0.06, 0.10, 620, 0.08);
+          this.tone(195, 0.06, 'triangle', 0.09, 165, 0.08);
+          this.noise(0.07, 0.11, 740, 0.16);
+          this.tone(240, 0.08, 'triangle', 0.10, 210, 0.16);
+          break;
+        case 'closet_door':
+          this.tone(240, 0.14, 'sawtooth', 0.06, 390, 0);
+          this.noise(0.07, 0.14, 480, 0.11);
+          this.tone(125, 0.08, 'sine', 0.13, 68, 0.11);
+          break;
       }
     }
 

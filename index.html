@@ -173,11 +173,11 @@
 
             <!-- 4v1 RITUAL OPTIONS -->
             <div class="setting-group hidden" id="group-ritual-opts">
-              <span class="setting-label">Bản đồ Đêm Nghi Thức (2.5D Sương Mù)</span>
+              <span class="setting-label">Bản đồ Đêm Nghi Thức (2 Tầng • Tủ Trốn • Cầu Thang)</span>
               <div class="seg-row" id="seg-ritual-map" style="margin-bottom:8px;">
                 <button class="seg-btn active" data-val="random">🎲 Ngẫu nhiên</button>
-                <button class="seg-btn" data-val="nha_co">🏚️ Nhà Cổ</button>
-                <button class="seg-btn" data-val="den_mieu">⛩️ Đền Miếu</button>
+                <button class="seg-btn" data-val="nha_co">🏚️ Nhà Cổ 2T</button>
+                <button class="seg-btn" data-val="den_mieu">⛩️ Đền Miếu 2T</button>
               </div>
               <div id="group-ritual-side">
                 <span class="setting-label">Chọn Người Đuổi (PvE — Online luôn Ngẫu Nhiên 100%)</span>
@@ -262,7 +262,7 @@
           <div id="hud-r-sub" class="hud-ritual-obj-sub">🏃 Đã thoát: 0/4 • Tìm đồ & làm nghi thức!</div>
         </div>
         <div class="hud-ritual-center">
-          <div id="hud-r-map" class="hud-map-name">🏚️ Ngôi Nhà Cổ Ba Gian</div>
+          <div id="hud-r-map" class="hud-map-name">🏚️ Ngôi Nhà Cổ 2 Tầng • 🏠 TẦNG 1</div>
           <div class="hud-clock-row">
             <span id="hud-r-timer">04:00</span>
             <span id="hud-r-phase" style="font-size:0.78rem; color:#ce93d8;">Nghi Thức</span>
@@ -328,7 +328,13 @@
         <li><b>🕯️ Chế độ MỚI — Đêm Nghi Thức 4v1 (Kiểu Home Sweet Home: Survive 2.5D):</b>
           <ul>
             <li><b>5 người (4 Người Chạy vs 1 Ác Linh):</b> Người làm Ác Linh được <b>chọn ngẫu nhiên</b> đầu trận! Hỗ trợ cả PvE lẫn Online 2–5 người (thiếu người tự điền Bot).</li>
-            <li><b>Phe Chạy:</b> Khám phá bản đồ lớn 56×38 có sương mù, bấm <code>F</code> mở khóa <b>Rương Cổ</b> & cầu nguyện <b>Nghi Thức</b> qua <b>Minigame 3 Vòng Xanh</b> (ấn nhanh <code>Q</code> / <code>Space</code> / Click vào vùng xanh; trượt sẽ báo động lộ vị trí!). Hoàn thành <b>3 Tế Đàn</b> để mở <b>2 Cổng Thoát Hiểm</b>! <b>Luật 2 lần bắt:</b> Bị Ác Linh bắt lần 1 sẽ bị trói ⛓️ (đồng đội giữ <code>F</code> giải cứu được), <b>bị bắt lần 2 sẽ CHẾT NGAY!</b></li>
+            <li><b>Bản đồ 2 Tầng & Tương tác Địa hình (MỚI!):</b>
+              <ul>
+                <li><b>🪜 Leo Cầu Thang 2 Tầng:</b> Mỗi bản đồ có <b>Tầng 1</b> (2 Tế Đàn + 2 Cổng Thoát) và <b>Tầng 2</b> (1 Tế Đàn + rương báu) nối nhau bởi <b>3 Cầu Thang gỗ</b>. Đứng cạnh cầu thang bấm <code>F</code> để leo lên/xuống giữa 2 tầng (cả Phe Chạy lẫn Ác Linh đều dùng được!).</li>
+                <li><b>🚪 Trốn Trong Tủ Gỗ:</b> Phe Chạy đứng gần Tủ Gỗ bấm <code>F</code> để chui vào ẩn thân hoàn toàn (vô hình trước Ma & tránh được chiêu hét/hồn nhãn; bấm <code>F</code> hoặc <code>Space</code> để bước ra; trốn quá 22 giây sẽ ngạt thở phát tiếng động!). Ác Linh đứng gần tủ bấm <code>F</code> để mở kiểm tra — nếu có người bên trong sẽ <b>lôi cổ ra gây 52 sát thương + choáng!</b></li>
+              </ul>
+            </li>
+            <li><b>Phe Chạy:</b> Khám phá bản đồ 2 tầng 56×38 có sương mù, bấm <code>F</code> mở khóa <b>Rương Cổ</b> & cầu nguyện <b>Nghi Thức</b> qua <b>Minigame 3 Vòng Xanh</b> (ấn nhanh <code>Q</code> / <code>Space</code> / Click vào vùng xanh; trượt sẽ báo động lộ vị trí!). Hoàn thành <b>3 Tế Đàn</b> để mở <b>2 Cổng Thoát Hiểm</b> ở Tầng 1! <b>Luật 2 lần bắt:</b> Bị Ác Linh bắt lần 1 sẽ bị trói ⛓️ (đồng đội giữ <code>F</code> giải cứu được), <b>bị bắt lần 2 sẽ CHẾT NGAY!</b></li>
             <li><b>Phe Đuổi (3 Ác Linh riêng biệt):</b> 👻 <i>Cô Hồn Áo Trắng</i> (xuyên tường & hét lộ vị trí), 👹 <i>Ông Kẹ</i> (đặt bẫy chạc ma & hồn nhãn), 🏮 <i>Ma Trơi</i> (bắn cầu lửa & tắt đèn toàn bản đồ). Dùng <code>Space / Click</code> tấn công, <code>E</code> & <code>R</code> tung 2 kỹ năng riêng, giữ <code>F</code> cạnh người gục để phong ấn nhanh!</li>
           </ul>
         </li>
@@ -346,16 +352,16 @@
 
   <!-- MQTT over WSS + silent auto-WebRTC P2P upgrade (0 VND free, works over 4G & distant Wi-Fi!) -->
   <script src="https://cdn.jsdelivr.net/npm/mqtt/dist/mqtt.min.js" defer onerror="var s=document.createElement('script');s.src='https://unpkg.com/mqtt/dist/mqtt.min.js';document.head.appendChild(s);"></script>
-  <script src="js/config.js?v=9" defer></script>
-  <script src="js/constants.js?v=9" defer></script>
-  <script src="js/audio.js?v=9" defer></script>
-  <script src="js/maps.js?v=9" defer></script>
-  <script src="js/renderer.js?v=9" defer></script>
-  <script src="js/ai.js?v=9" defer></script>
-  <script src="js/ritual-data.js?v=9" defer></script>
-  <script src="js/ritual-engine.js?v=9" defer></script>
-  <script src="js/ritual-renderer.js?v=9" defer></script>
-  <script src="js/net.js?v=9" defer></script>
-  <script src="js/game.js?v=9" defer></script>
+  <script src="js/config.js?v=10" defer></script>
+  <script src="js/constants.js?v=10" defer></script>
+  <script src="js/audio.js?v=10" defer></script>
+  <script src="js/maps.js?v=10" defer></script>
+  <script src="js/renderer.js?v=10" defer></script>
+  <script src="js/ai.js?v=10" defer></script>
+  <script src="js/ritual-data.js?v=10" defer></script>
+  <script src="js/ritual-engine.js?v=10" defer></script>
+  <script src="js/ritual-renderer.js?v=10" defer></script>
+  <script src="js/net.js?v=10" defer></script>
+  <script src="js/game.js?v=10" defer></script>
 </body>
 </html>

@@ -30,6 +30,8 @@
     RITUAL_BASE_TIME: 34.0, // Longer praying/ritual duration (sped up by Relic + Skill Checks)
     RELIC_BONUS_PCT: 0.25,  // Offering a ritual relic adds +25% immediately
     GATE_OPEN_TIME: 11.0,   // Gate unseal duration (sped up by Green Zone Skill Checks)
+    STAIR_CD: 0.85,         // Cooldown between climbing/descending stairs
+    CLOSET_BREATH_WARN: 22, // Seconds hiding in a closet before coughing alerts Warden!
     WARDEN_MAX_HP: 260,     // Warden HP (if depleted -> 5.5s Banish Stun!)
     WARDEN_BANISH_STUN: 5.5,
     VISION_RUNNER: 6.8,
@@ -256,9 +258,9 @@
   const RITUAL_MAPS = [
     {
       id: 'nha_co',
-      name: 'Ngôi Nhà Cổ Ba Gian',
+      name: 'Ngôi Nhà Cổ 2 Tầng',
       icon: '🏚️',
-      subtitle: 'Nhà gỗ lim trăm tuổi, sân gạch rêu phong & hành lang u ám',
+      subtitle: 'Nhà gỗ lim 2 tầng, tủ gỗ ẩn thân, sân gạch rêu phong & gác mái u ám',
       floorA: '#26222c',
       floorB: '#211d27',
       woodA: '#433025',
@@ -268,6 +270,13 @@
       wallTop: '#563c2e',
       wallFront: '#2f1e17',
       wallTrim: '#b38b59',
+      f2FloorA: '#2b1e23',
+      f2FloorB: '#24181d',
+      f2WoodA: '#4b3326',
+      f2WoodB: '#412b20',
+      f2WallTop: '#4c3242',
+      f2WallFront: '#281822',
+      f2WallTrim: '#c79f68',
       bushColor: '#214734',
       bushHi: '#397352',
       mudColor: '#1e2c35',
@@ -278,9 +287,9 @@
     },
     {
       id: 'den_mieu',
-      name: 'Đền Miếu Làng Cổ',
+      name: 'Đền Miếu Cổ 2 Tầng',
       icon: '⛩️',
-      subtitle: 'Sân miếu hoang tàn, cây đa rậm rạp & ánh đèn dầu leo lét',
+      subtitle: 'Chính điện & lầu chuông 2 tầng, tủ thờ ẩn nấp & sương mù linh thiêng',
       floorA: '#1d2825',
       floorB: '#18221f',
       woodA: '#3b2b27',
@@ -290,6 +299,13 @@
       wallTop: '#6b3228',
       wallFront: '#3d1914',
       wallTrim: '#d4a147',
+      f2FloorA: '#1c2030',
+      f2FloorB: '#161a28',
+      f2WoodA: '#3d2a33',
+      f2WoodB: '#33222b',
+      f2WallTop: '#59293e',
+      f2WallFront: '#321522',
+      f2WallTrim: '#e0b354',
       bushColor: '#1b4730',
       bushHi: '#32784b',
       mudColor: '#1b2b38',
@@ -446,11 +462,11 @@
       grid[ey][ex] = RTILES.WALL;
     }
 
-    // Exit Gates (2 gates on opposite North & South perimeter walls!)
+    // Exit Gates (2 gates on Floor 1 — North & South perimeter walls!)
     const gateCol = Math.floor(COLS / 2) - 1; // 27..28
     const gates = [
-      { id: 0, x: gateCol + 1, y: 1.5, gx: gateCol, gy: 0, side: 'top', progress: 0, open: false },
-      { id: 1, x: gateCol + 1, y: ROWS - 1.5, gx: gateCol, gy: ROWS - 1, side: 'bottom', progress: 0, open: false }
+      { id: 0, floor: 0, x: gateCol + 1, y: 1.5, gx: gateCol, gy: 0, side: 'top', progress: 0, open: false },
+      { id: 1, floor: 0, x: gateCol + 1, y: ROWS - 1.5, gx: gateCol, gy: ROWS - 1, side: 'bottom', progress: 0, open: false }
     ];
     for (const g of gates) {
       grid[g.gy][g.gx] = RTILES.GATE_TILE;
@@ -460,31 +476,105 @@
       grid[inY][g.gx + 1] = RTILES.COURTYARD;
     }
 
-    // 3 Strategic Ritual Altars spread far apart across the large 56x38 map!
-    const altarCandidates = theme.id === 'nha_co'
+    // ==================== FLOOR 2 (TẦNG 2 — GÁC GỖ / LẦU CỔ) ====================
+    const grid2 = Array.from({ length: ROWS }, (_, y) =>
+      Array.from({ length: COLS }, (_, x) =>
+        (x === 0 || y === 0 || x === COLS - 1 || y === ROWS - 1) ? RTILES.WALL : RTILES.WOOD
+      )
+    );
+
+    if (theme.id === 'nha_co') {
+      // Grand upstairs gallery & attic rooms overlooking courtyard
+      carveRect(grid2, 16, 11, 39, 26, RTILES.FLOOR);
+      // Central void / skylight well with walkways all around (classic horror balcony!)
+      for (let y = 14; y <= 23; y++) {
+        for (let x = 21; x <= 34; x++) {
+          if (x === 21 || x === 34 || y === 14 || y === 23) grid2[y][x] = RTILES.WALL;
+        }
+      }
+      // Bridges across central gallery (4 doorways into inner chamber)
+      grid2[14][27] = RTILES.WOOD; grid2[14][28] = RTILES.WOOD;
+      grid2[23][27] = RTILES.WOOD; grid2[23][28] = RTILES.WOOD;
+      grid2[18][21] = RTILES.WOOD; grid2[19][21] = RTILES.WOOD;
+      grid2[18][34] = RTILES.WOOD; grid2[19][34] = RTILES.WOOD;
+
+      // Upstairs bedrooms, archive, attic & eastern gallery
+      buildRoomWalls(grid2, 3, 3, 15, 14, [[15, 7], [9, 14]]);
+      buildRoomWalls(grid2, 40, 3, 52, 14, [[40, 7], [46, 14]]);
+      buildRoomWalls(grid2, 3, 22, 15, 34, [[15, 27], [9, 22]]);
+      buildRoomWalls(grid2, 40, 22, 52, 34, [[40, 27], [46, 22]]);
+      buildRoomWalls(grid2, 19, 3, 36, 9, [[27, 9], [19, 6], [36, 6]]);
+      buildRoomWalls(grid2, 19, 28, 36, 34, [[27, 28], [19, 31], [36, 31]]);
+    } else {
+      // Đền Miếu Tầng 2: Lầu Chuông, Gác Kinh & 4 Tháp Góc thông nhau bằng hành lang trên cao
+      carveRect(grid2, 16, 10, 39, 27, RTILES.FLOOR);
+      buildRoomWalls(grid2, 20, 12, 35, 25, [[27, 12], [27, 25], [20, 18], [35, 18]]);
+      buildRoomWalls(grid2, 4, 4, 15, 14, [[15, 8], [10, 14]]);
+      buildRoomWalls(grid2, 40, 4, 51, 14, [[40, 8], [45, 14]]);
+      buildRoomWalls(grid2, 4, 23, 15, 33, [[15, 28], [10, 23]]);
+      buildRoomWalls(grid2, 40, 23, 51, 33, [[40, 28], [45, 23]]);
+      // Upper bridge pillars
+      [[27, 5], [28, 5], [27, 32], [28, 32], [9, 18], [46, 18]].forEach(([px, py]) => {
+        grid2[py][px] = RTILES.WALL;
+      });
+    }
+
+    // ==================== 3 MATCHING STAIRCASES (TẦNG 1 ↔ TẦNG 2) ====================
+    const stairs = [
+      { id: 0, x: 14.5, y: 18.5, name: 'Cầu Thang Tây' },
+      { id: 1, x: 27.5, y: 11.5, name: 'Cầu Thang Giữa' },
+      { id: 2, x: 41.5, y: 18.5, name: 'Cầu Thang Đông' }
+    ];
+    // Guarantee clean 3x3 open landing around every staircase on BOTH floors!
+    for (const st of stairs) {
+      const sx = Math.floor(st.x), sy = Math.floor(st.y);
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = sx + dx, ny = sy + dy;
+          if (nx > 1 && ny > 1 && nx < COLS - 2 && ny < ROWS - 2) {
+            if (grid[ny][nx] === RTILES.WALL) grid[ny][nx] = RTILES.WOOD;
+            if (grid2[ny][nx] === RTILES.WALL) grid2[ny][nx] = RTILES.WOOD;
+          }
+        }
+      }
+    }
+
+    // ==================== 3 RITUAL ALTARS (2 ON FLOOR 1 + 1 ON FLOOR 2!) ====================
+    const f1AltarCandidates = theme.id === 'nha_co'
       ? [
-          { x: 27.5, y: 6.5, name: 'Bàn Thờ Tổ' },
-          { x: 8.5, y: 27.5, name: 'Tế Đàn Kho Tây' },
-          { x: 47.5, y: 8.5, name: 'Tế Đàn Bếp Đông' },
-          { x: 7.5, y: 8.5, name: 'Miếu Gian Tây' },
-          { x: 47.5, y: 27.5, name: 'Thư Phòng Đông' }
+          { floor: 0, x: 8.5, y: 27.5, name: 'Tế Đàn Kho Tây (T1)' },
+          { floor: 0, x: 47.5, y: 8.5, name: 'Tế Đàn Bếp Đông (T1)' },
+          { floor: 0, x: 7.5, y: 8.5, name: 'Miếu Gian Tây (T1)' },
+          { floor: 0, x: 47.5, y: 27.5, name: 'Thư Phòng Đông (T1)' }
         ]
       : [
-          { x: 27.5, y: 18.5, name: 'Chính Điện Cổ' },
-          { x: 8.5, y: 7.5, name: 'Am Tây Bắc' },
-          { x: 46.5, y: 29.5, name: 'Miếu Đông Nam' },
-          { x: 46.5, y: 7.5, name: 'Tháp Chuông Đông' },
-          { x: 8.5, y: 29.5, name: 'Đàn Cúng Tây Nam' }
+          { floor: 0, x: 8.5, y: 7.5, name: 'Am Tây Bắc (T1)' },
+          { floor: 0, x: 46.5, y: 29.5, name: 'Miếu Đông Nam (T1)' },
+          { floor: 0, x: 46.5, y: 7.5, name: 'Đền Đông Bắc (T1)' },
+          { floor: 0, x: 8.5, y: 29.5, name: 'Đàn Tây Nam (T1)' }
+        ];
+    const f2AltarCandidates = theme.id === 'nha_co'
+      ? [
+          { floor: 1, x: 27.5, y: 6.5, name: 'Bàn Thờ Gác Bắc (T2)' },
+          { floor: 1, x: 27.5, y: 31.5, name: 'Lầu Thờ Nam (T2)' }
+        ]
+      : [
+          { floor: 1, x: 27.5, y: 18.5, name: 'Lầu Chuông Chính (T2)' },
+          { floor: 1, x: 9.5, y: 8.5, name: 'Gác Kinh Tây (T2)' }
         ];
 
+    const f1Pair = rng() < 0.5 ? [0, 1] : [2, 3];
+    const f2Pick = f2AltarCandidates[rng() < 0.5 ? 0 : 1];
+    const chosenAltars = [f1AltarCandidates[f1Pair[0]], f1AltarCandidates[f1Pair[1]], f2Pick];
+
     const altars = [];
-    const pickOrder = rng() < 0.5 ? [0, 1, 2] : [0, 3, 4];
-    pickOrder.forEach((idx, i) => {
-      const a = altarCandidates[idx];
+    chosenAltars.forEach((a, i) => {
+      const targetGrid = a.floor === 1 ? grid2 : grid;
       const ax = Math.floor(a.x), ay = Math.floor(a.y);
-      grid[ay][ax] = RTILES.WOOD;
+      targetGrid[ay][ax] = RTILES.WOOD;
       altars.push({
         id: i,
+        floor: a.floor,
         x: a.x,
         y: a.y,
         name: a.name,
@@ -496,8 +586,8 @@
       });
     });
 
-    // Spawn Points: Warden near central courtyard, 4 Runners in 4 distant corners!
-    const wardenSpawn = theme.id === 'nha_co' ? [27.5, 20.5] : [27.5, 11.5];
+    // Spawn Points (all start on Floor 1: Warden center courtyard, 4 Runners at 4 far corners!)
+    const wardenSpawn = theme.id === 'nha_co' ? [27.5, 20.5] : [27.5, 19.5];
     const runnerSpawns = [
       [2.5, 2.5],
       [COLS - 2.5, 2.5],
@@ -515,54 +605,93 @@
       }
     });
 
-    // BFS check from Warden spawn to collect all reachable cells
-    const reach = bfsRitual(grid, Math.floor(wardenSpawn[0]), Math.floor(wardenSpawn[1]));
-    const openCells = reach.cells.filter(([x, y]) => {
-      const nearImportant =
-        altars.some(a => Math.hypot(x + 0.5 - a.x, y + 0.5 - a.y) < 2.6) ||
+    // Collect reachable cells on BOTH Floor 1 and Floor 2!
+    const shuffleArr = (arr) => {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+      }
+      return arr;
+    };
+
+    const reach0 = bfsRitual(grid, Math.floor(wardenSpawn[0]), Math.floor(wardenSpawn[1]));
+    const open0 = shuffleArr(reach0.cells.filter(([x, y]) => {
+      const near =
+        altars.some(a => a.floor === 0 && Math.hypot(x + 0.5 - a.x, y + 0.5 - a.y) < 2.6) ||
         gates.some(g => Math.hypot(x + 0.5 - g.x, y + 0.5 - g.y) < 2.8) ||
+        stairs.some(s => Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y) < 2.4) ||
         [wardenSpawn, ...runnerSpawns].some(([sx, sy]) => Math.hypot(x + 0.5 - sx, y + 0.5 - sy) < 2.6);
-      return !nearImportant;
-    });
+      return !near;
+    }));
 
-    for (let i = openCells.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      const t = openCells[i]; openCells[i] = openCells[j]; openCells[j] = t;
-    }
+    const reach1 = bfsRitual(grid2, Math.floor(stairs[0].x), Math.floor(stairs[0].y));
+    const open1 = shuffleArr(reach1.cells.filter(([x, y]) => {
+      const near =
+        altars.some(a => a.floor === 1 && Math.hypot(x + 0.5 - a.x, y + 0.5 - a.y) < 2.6) ||
+        stairs.some(s => Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y) < 2.4);
+      return !near;
+    }));
 
-    // Place 16 Chests (Rương Cổ) across the larger map: 7 Relics + 9 Combat/Support Gear!
+    // Place 17 Chests (10 on Floor 1 + 7 on Floor 2): 7 Relics + 10 Combat/Support Gear!
     const chests = [];
     const relicBag = ['nen', 'bua_co', 'lu_huong', 'ngoc', 'nen', 'bua_co', 'ngoc'];
-    const gearBag = ['gay', 'bua', 'phao', 'thuoc', 'gay', 'bua', 'thuoc', 'phao', 'thuoc'];
-    const contents = [
+    const gearBag = ['gay', 'bua', 'phao', 'thuoc', 'gay', 'bua', 'thuoc', 'phao', 'thuoc', 'gay'];
+    const contents = shuffleArr([
       ...relicBag.map(id => ({ kind: 'relic', id })),
       ...gearBag.map(id => ({ kind: 'gear', id }))
-    ];
-    for (let i = contents.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      const t = contents[i]; contents[i] = contents[j]; contents[j] = t;
+    ]);
+
+    let c0 = 0, c1 = 0;
+    while (chests.length < 10 && c0 < open0.length) {
+      const [cx, cy] = open0[c0++];
+      if (chests.some(c => c.floor === 0 && Math.hypot(c.x - (cx + 0.5), c.y - (cy + 0.5)) < 6.0)) continue;
+      chests.push({ id: chests.length, floor: 0, x: cx + 0.5, y: cy + 0.5, loot: contents[chests.length], opened: false, progress: 0 });
+    }
+    while (chests.length < contents.length && c1 < open1.length) {
+      const [cx, cy] = open1[c1++];
+      if (chests.some(c => c.floor === 1 && Math.hypot(c.x - (cx + 0.5), c.y - (cy + 0.5)) < 6.2)) continue;
+      chests.push({ id: chests.length, floor: 1, x: cx + 0.5, y: cy + 0.5, loot: contents[chests.length], opened: false, progress: 0 });
     }
 
-    let cursor = 0;
-    while (chests.length < contents.length && cursor < openCells.length) {
-      const [cx, cy] = openCells[cursor++];
-      if (chests.some(c => Math.hypot(c.x - (cx + 0.5), c.y - (cy + 0.5)) < 6.0)) continue;
-      chests.push({
-        id: chests.length,
-        x: cx + 0.5,
-        y: cy + 0.5,
-        loot: contents[chests.length],
-        opened: false,
-        progress: 0
-      });
-    }
+    // ==================== 18 HIDING CLOSETS (TỦ GỖ ẨN THÂN — 10 T1 + 8 T2) ====================
+    const closets = [];
+    const placeClosets = (floorIdx, targetGrid, openList, startCursor, targetCount) => {
+      let cur = startCursor;
+      let placed = 0;
+      // Prefer cells adjacent to a wall inside rooms so wardrobes look natural!
+      const wallAdj = [];
+      const fallback = [];
+      for (let i = cur; i < openList.length; i++) {
+        const [x, y] = openList[i];
+        const hasWall = DIRS.some(([dx, dy]) => targetGrid[y + dy] && targetGrid[y + dy][x + dx] === RTILES.WALL);
+        if (hasWall) wallAdj.push([x, y]);
+        else fallback.push([x, y]);
+      }
+      const pool = [...wallAdj, ...fallback];
+      for (const [cx, cy] of pool) {
+        if (placed >= targetCount) break;
+        if (chests.some(c => c.floor === floorIdx && Math.hypot(c.x - (cx + 0.5), c.y - (cy + 0.5)) < 2.8)) continue;
+        if (closets.some(cl => cl.floor === floorIdx && Math.hypot(cl.x - (cx + 0.5), cl.y - (cy + 0.5)) < 6.2)) continue;
+        closets.push({
+          id: closets.length,
+          floor: floorIdx,
+          x: cx + 0.5,
+          y: cy + 0.5,
+          occupant: -1
+        });
+        placed++;
+      }
+    };
+    placeClosets(0, grid, open0, c0, 10);
+    placeClosets(1, grid2, open1, c1, 8);
 
-    // Place Hiding Bushes (26 clumps) & Mossy Mud Puddles (16)
+    // Place Hiding Bushes (Floor 1 courtyard/gardens: 24 clumps) & Mossy Mud Puddles (14 on F1)
     let bushes = 0;
-    while (bushes < 26 && cursor < openCells.length) {
-      const [bx, by] = openCells[cursor++];
+    while (bushes < 24 && c0 < open0.length) {
+      const [bx, by] = open0[c0++];
       if (grid[by][bx] !== RTILES.FLOOR && grid[by][bx] !== RTILES.COURTYARD) continue;
-      if (chests.some(c => Math.hypot(c.x - (bx + 0.5), c.y - (by + 0.5)) < 2.2)) continue;
+      if (chests.some(c => c.floor === 0 && Math.hypot(c.x - (bx + 0.5), c.y - (by + 0.5)) < 2.2)) continue;
+      if (closets.some(cl => cl.floor === 0 && Math.hypot(cl.x - (bx + 0.5), cl.y - (by + 0.5)) < 2.2)) continue;
       grid[by][bx] = RTILES.BUSH;
       bushes++;
       if (rng() < 0.58) {
@@ -577,22 +706,26 @@
     }
 
     let muds = 0;
-    while (muds < 16 && cursor < openCells.length) {
-      const [mx, my] = openCells[cursor++];
+    while (muds < 14 && c0 < open0.length) {
+      const [mx, my] = open0[c0++];
       if (grid[my][mx] !== RTILES.FLOOR) continue;
       grid[my][mx] = RTILES.MUD;
       muds++;
     }
 
-    // Place eerie flickering Vietnamese oil lanterns
-    const lanterns = [];
-    for (let y = 2; y < ROWS - 2; y += 5) {
-      for (let x = 3; x < COLS - 3; x += 6) {
-        if (grid[y][x] === RTILES.WALL && rng() < 0.62) {
-          lanterns.push({ x: x + 0.5, y: y + 0.45, phase: rng() * 6.28 });
+    // Flickering oil lanterns per floor!
+    const buildLanterns = (g) => {
+      const arr = [];
+      for (let y = 2; y < ROWS - 2; y += 5) {
+        for (let x = 3; x < COLS - 3; x += 6) {
+          if (g[y][x] === RTILES.WALL && rng() < 0.62) {
+            arr.push({ x: x + 0.5, y: y + 0.45, phase: rng() * 6.28 });
+          }
         }
       }
-    }
+      return arr;
+    };
+    const lanterns = [buildLanterns(grid), buildLanterns(grid2)];
 
     return {
       mapIdx: mapIdx % RITUAL_MAPS.length,
@@ -600,7 +733,10 @@
       theme,
       cols: COLS,
       rows: ROWS,
-      grid,
+      grid,              // Floor 0 alias for backwards compatibility
+      floors: [grid, grid2],
+      stairs,
+      closets,
       altars,
       gates,
       chests,

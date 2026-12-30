@@ -196,7 +196,7 @@
           return;
         }
         const me = st.players[st.mySlot];
-        if (!me || me.status !== 'alive') return;
+        if (!me || me.status !== 'alive' || me.inCloset >= 0) return;
         const rect = this.canvas.getBoundingClientRect();
         const sx = ((e.clientX - rect.left) / rect.width) * RN.RitualData.CFG.VIEW_W;
         const sy = ((e.clientY - rect.top) / rect.height) * RN.RitualData.CFG.VIEW_H;
@@ -233,18 +233,19 @@
               const isHost = this.playType === 'online' && this.netRole === 'host';
               const isClient = this.playType === 'online' && this.netRole === 'client';
 
-              if (e.code === 'Escape' && this.ritualEngine.skillCheck.active) {
-                this.ritualEngine.cancelSkillCheck();
-              } else if (e.code === 'KeyF' && me && !me.isWarden && me.status === 'alive') {
+              if (e.code === 'Escape') {
+                if (this.ritualEngine.skillCheck.active) this.ritualEngine.cancelSkillCheck();
+                else if (me && !me.isWarden && me.inCloset >= 0) this.ritualEngine.tryQuickTerrainAction(me, isHost, isClient);
+              } else if (e.code === 'KeyF' && me && me.status === 'alive') {
                 if (this.ritualEngine.skillCheck.active) {
                   this.ritualEngine.cancelSkillCheck();
                 } else {
-                  // Only launch Skill Check if NOT rescuing/reviving a captured or downed teammate right beside us
-                  const nearNeedHelp = rst.players.some(o => o !== me && !o.isWarden && (o.status === 'downed' || o.status === 'captured') && Math.hypot(o.x - me.x, o.y - me.y) < 1.85);
-                  if (!nearNeedHelp) this.ritualEngine.startSkillCheck(me);
+                  this.ritualEngine.tryQuickTerrainAction(me, isHost, isClient);
                 }
               } else if ((e.code === 'KeyQ' || e.code === 'Space') && this.ritualEngine.skillCheck.active) {
                 this.ritualEngine.attemptSkillCheckHit(isHost, isClient);
+              } else if (e.code === 'Space' && me && !me.isWarden && me.inCloset >= 0) {
+                this.ritualEngine.tryQuickTerrainAction(me, isHost, isClient);
               } else {
                 if (e.code === 'KeyE') this.ritualQueue.skill1 = true;
                 if (e.code === 'KeyR') this.ritualQueue.skill2 = true;
@@ -343,12 +344,10 @@
               if (me && me.isWarden) this.ritualQueue.skill2 = true;
               else this.ritualQueue.useItem = true;
             }
-            if (k === 'interact' && me) {
-              if (me.isWarden) {
+            if (k === 'interact' && me && me.status === 'alive') {
+              const didTerrain = this.ritualEngine.tryQuickTerrainAction(me, isHost, isClient);
+              if (!didTerrain && me.isWarden) {
                 this.ritualQueue.attack = true;
-              } else if (me.status === 'alive') {
-                const nearNeedHelp = rst.players.some(o => o !== me && !o.isWarden && (o.status === 'downed' || o.status === 'captured') && Math.hypot(o.x - me.x, o.y - me.y) < 1.85);
-                if (!nearNeedHelp) this.ritualEngine.startSkillCheck(me);
               }
             }
           } else if (k === 'skill' && this.state && this.state.phase === 'play') {
@@ -926,6 +925,12 @@
           }
           break;
 
+        case 'raction':
+          if (this.netRole === 'host' && this.isRitualActive()) {
+            this.ritualEngine.handleRemoteAction(msg.sl, msg);
+          }
+          break;
+
         case 'rforcePos':
           if (this.netRole === 'client' && this.isRitualActive()) {
             this.ritualEngine.applyForcePos(msg);
@@ -1186,7 +1191,7 @@
       $('btn-touch-sub').classList.toggle('hidden', !isRitual);
 
       if (isRitual) {
-        $('controls-legend').innerHTML = 'Di chuyển: <b>WASD</b> • Chạy nhanh: <b>Shift</b> • Mở Hòm / Nghi Thức: <b>Bấm F → Ấn nhanh Q / Space / Click vào Vòng Xanh</b> • Chiêu: <b>E / R</b>';
+        $('controls-legend').innerHTML = 'Di chuyển: <b>WASD</b> • Chạy: <b>Shift</b> • <b>[F]</b>: Mở Hòm / Nghi Thức (Vòng Xanh <b>Q/Space</b>), <b>🪜 Leo Cầu Thang 2 Tầng</b> & <b>🚪 Trốn/Mở Tủ</b> • Chiêu: <b>E / R</b>';
       } else {
         $('controls-legend').innerHTML = this.playType === 'local'
           ? '<b>Người 1:</b> WASD + LShift (nhanh) + E (chiêu) &nbsp;|&nbsp; <b>Người 2:</b> Mũi tên + RShift/Enter (nhanh) + M (chiêu)'
@@ -2819,7 +2824,9 @@
         phaseEl.textContent = st.phase === 'reveal' ? '🎲 Chọn Phe' : '🕯️ Nghi Thức';
       }
 
-      mapEl.textContent = `${st.map.theme.icon} ${st.map.theme.name}`;
+      const viewer = st.players[st.spectateSlot] || st.players[st.mySlot] || st.players[0];
+      const floorBadge = (viewer && viewer.floor === 1) ? '🏚️ TẦNG 2' : '🏠 TẦNG 1';
+      mapEl.textContent = `${st.map.theme.icon} ${st.map.theme.name} • ${floorBadge}`;
       const sec = Math.max(0, Math.ceil(st.time));
       const mm = String(Math.floor(sec / 60)).padStart(2, '0');
       const ss = String(sec % 60).padStart(2, '0');
@@ -2839,7 +2846,7 @@
         return `<span class="${cls}">${icon}${you} ${p.name.slice(0, 9)}${strike}</span>`;
       }).join('');
 
-      // Dynamically label mobile touch buttons based on whether player is Warden, Runner, or in Skill Check!
+      // Dynamically label mobile touch buttons based on context (Skill Check / Closet / Stairs / Role)!
       const self = st.players[st.mySlot];
       if (self) {
         const bi = $('btn-touch-interact');
@@ -2847,8 +2854,17 @@
         if (this.ritualEngine.skillCheck.active) {
           if (bi) bi.innerHTML = '🟢<br>Ấn Vòng!';
           if (bs) bs.innerHTML = '🟢<br>Ấn Vòng!';
+        } else if (!self.isWarden && self.inCloset >= 0) {
+          if (bi) bi.innerHTML = '🚪<br>Ra Tủ';
+          if (bs) bs.innerHTML = '🚪<br>Ra Tủ';
         } else {
-          if (bi) bi.innerHTML = self.isWarden ? '🩸<br>Đánh/Ấn' : '🕯️<br>Mở/Cứu';
+          const nearStair = this.ritualEngine.findNearStair(self);
+          const nearCloset = this.ritualEngine.findNearCloset(self, !self.isWarden);
+          if (bi) {
+            if (nearStair) bi.innerHTML = self.floor === 0 ? '🪜<br>Lên T2' : '🪜<br>Xuống T1';
+            else if (nearCloset) bi.innerHTML = self.isWarden ? '🚪<br>Mở Tủ' : '🚪<br>Trốn Tủ';
+            else bi.innerHTML = self.isWarden ? '🩸<br>Đánh/Bắt' : '🕯️<br>Mở/Cứu';
+          }
           if (bs) bs.innerHTML = self.isWarden ? '🔊<br>Chiêu 2' : '🧿<br>Đạo cụ';
         }
       }

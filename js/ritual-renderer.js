@@ -341,11 +341,11 @@
     }
   }
 
-  // ==================== MAIN 2.5D FOG-OF-WAR RENDERER ====================
+  // ==================== MAIN 2.5D FOG-OF-WAR RENDERER (2-FLOOR + CLOSETS + STAIRS) ====================
   class RitualRenderer {
     constructor() {
-      this.baseCanvas = document.createElement('canvas');
-      this.baseCtx = this.baseCanvas.getContext('2d');
+      this.baseCanvases = [document.createElement('canvas'), document.createElement('canvas')];
+      this.baseCtxs = [this.baseCanvases[0].getContext('2d'), this.baseCanvases[1].getContext('2d')];
       this.cachedKey = '';
 
       this.fogCanvas = document.createElement('canvas');
@@ -361,79 +361,272 @@
 
       const W = map.cols * C.TILE;
       const H = map.rows * C.TILE;
-      this.baseCanvas.width = W;
-      this.baseCanvas.height = H;
-      const ctx = this.baseCtx;
       const th = map.theme;
       const TILE = C.TILE;
+      const floors = map.floors && map.floors.length ? map.floors : [map.grid];
 
-      // 1. Floor Tiles
-      for (let y = 0; y < map.rows; y++) {
-        for (let x = 0; x < map.cols; x++) {
-          const v = map.grid[y][x];
-          const px = x * TILE, py = y * TILE;
-          const checker = (x + y) % 2 === 0;
-          if (v === T.WOOD) {
-            ctx.fillStyle = checker ? th.woodA : th.woodB;
-            ctx.fillRect(px, py, TILE, TILE);
-            ctx.strokeStyle = 'rgba(0,0,0,0.25)';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(px, py + TILE * 0.33); ctx.lineTo(px + TILE, py + TILE * 0.33);
-            ctx.moveTo(px, py + TILE * 0.66); ctx.lineTo(px + TILE, py + TILE * 0.66);
-            ctx.stroke();
-          } else if (v === T.COURTYARD) {
-            ctx.fillStyle = checker ? th.yardA : th.yardB;
-            ctx.fillRect(px, py, TILE, TILE);
-            ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-            ctx.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
-          } else {
-            ctx.fillStyle = checker ? th.floorA : th.floorB;
-            ctx.fillRect(px, py, TILE, TILE);
+      for (let f = 0; f < Math.min(2, floors.length); f++) {
+        const grid = floors[f];
+        const cvs = this.baseCanvases[f];
+        cvs.width = W;
+        cvs.height = H;
+        const ctx = this.baseCtxs[f];
+        const isF2 = f === 1;
+
+        const floorA = isF2 ? (th.f2FloorA || th.floorA) : th.floorA;
+        const floorB = isF2 ? (th.f2FloorB || th.floorB) : th.floorB;
+        const woodA = isF2 ? (th.f2WoodA || th.woodA) : th.woodA;
+        const woodB = isF2 ? (th.f2WoodB || th.woodB) : th.woodB;
+        const wallTop = isF2 ? (th.f2WallTop || th.wallTop) : th.wallTop;
+        const wallFront = isF2 ? (th.f2WallFront || th.wallFront) : th.wallFront;
+        const wallTrim = isF2 ? (th.f2WallTrim || th.wallTrim) : th.wallTrim;
+
+        // 1. Floor Tiles
+        for (let y = 0; y < map.rows; y++) {
+          for (let x = 0; x < map.cols; x++) {
+            const v = grid[y][x];
+            const px = x * TILE, py = y * TILE;
+            const checker = (x + y) % 2 === 0;
+            if (v === T.WOOD) {
+              ctx.fillStyle = checker ? woodA : woodB;
+              ctx.fillRect(px, py, TILE, TILE);
+              ctx.strokeStyle = isF2 ? 'rgba(0,0,0,0.34)' : 'rgba(0,0,0,0.25)';
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(px, py + TILE * 0.33); ctx.lineTo(px + TILE, py + TILE * 0.33);
+              ctx.moveTo(px, py + TILE * 0.66); ctx.lineTo(px + TILE, py + TILE * 0.66);
+              ctx.stroke();
+              if (isF2 && ((x * 7 + y * 13) % 5 === 0)) {
+                ctx.fillStyle = 'rgba(255,215,140,0.04)';
+                ctx.fillRect(px + 2, py + 2, TILE - 4, 4);
+              }
+            } else if (v === T.COURTYARD) {
+              ctx.fillStyle = checker ? th.yardA : th.yardB;
+              ctx.fillRect(px, py, TILE, TILE);
+              ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+              ctx.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
+            } else {
+              ctx.fillStyle = checker ? floorA : floorB;
+              ctx.fillRect(px, py, TILE, TILE);
+              if (isF2) {
+                // Subtle upstairs dark carpet / balcony stone seam
+                ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+                ctx.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
+              }
+            }
+
+            if (v === T.MUD) {
+              ctx.fillStyle = th.mudColor;
+              ctx.beginPath();
+              ctx.ellipse(px + TILE / 2, py + TILE / 2, TILE * 0.44, TILE * 0.34, 0.2, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = 'rgba(120, 175, 190, 0.14)';
+              ctx.beginPath();
+              ctx.ellipse(px + TILE * 0.42, py + TILE * 0.42, TILE * 0.18, TILE * 0.11, -0.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
+        }
 
-          if (v === T.MUD) {
-            ctx.fillStyle = th.mudColor;
-            ctx.beginPath();
-            ctx.ellipse(px + TILE / 2, py + TILE / 2, TILE * 0.44, TILE * 0.34, 0.2, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = 'rgba(120, 175, 190, 0.14)';
-            ctx.beginPath();
-            ctx.ellipse(px + TILE * 0.42, py + TILE * 0.42, TILE * 0.18, TILE * 0.11, -0.2, 0, Math.PI * 2);
-            ctx.fill();
+        // 2. 2.5D Extruded Walls
+        const wallDepth = 13;
+        for (let y = 0; y < map.rows; y++) {
+          for (let x = 0; x < map.cols; x++) {
+            if (grid[y][x] !== T.WALL) continue;
+            const px = x * TILE, py = y * TILE;
+            const hasWallBelow = y + 1 < map.rows && grid[y + 1][x] === T.WALL;
+
+            if (!hasWallBelow) {
+              ctx.fillStyle = 'rgba(0,0,0,0.34)';
+              ctx.fillRect(px + 2, py + TILE, TILE, 8);
+            }
+            ctx.fillStyle = wallFront;
+            ctx.fillRect(px, py + TILE - wallDepth, TILE, wallDepth);
+            ctx.fillStyle = wallTop;
+            ctx.fillRect(px, py - 4, TILE, TILE - wallDepth + 5);
+            ctx.fillStyle = wallTrim;
+            ctx.fillRect(px, py + TILE - wallDepth - 2, TILE, 2.5);
+            ctx.fillStyle = 'rgba(255,255,255,0.08)';
+            ctx.fillRect(px + 3, py - 2, TILE - 6, 4);
           }
         }
       }
+    }
 
-      // 2. 2.5D Extruded Walls
-      const wallDepth = 13;
-      for (let y = 0; y < map.rows; y++) {
-        for (let x = 0; x < map.cols; x++) {
-          if (map.grid[y][x] !== T.WALL) continue;
-          const px = x * TILE, py = y * TILE;
-          const hasWallBelow = y + 1 < map.rows && map.grid[y + 1][x] === T.WALL;
+    drawStaircase(ctx, stair, curFloor, viewer, time) {
+      const TILE = RN.RitualData.CFG.TILE;
+      const sx = stair.x * TILE;
+      const sy = stair.y * TILE;
+      const goingUp = curFloor === 0;
+      const near = Math.hypot(stair.x - viewer.x, stair.y - viewer.y) < 2.2;
 
-          // Drop shadow
-          if (!hasWallBelow) {
-            ctx.fillStyle = 'rgba(0,0,0,0.34)';
-            ctx.fillRect(px + 2, py + TILE, TILE, 8);
-          }
+      ctx.save();
+      // Warm mystic stair glow
+      const glowR = near ? 46 : 36;
+      const grd = ctx.createRadialGradient(sx, sy, 4, sx, sy, glowR);
+      grd.addColorStop(0, goingUp ? 'rgba(255, 213, 79, 0.42)' : 'rgba(179, 136, 255, 0.42)');
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grd;
+      ctx.beginPath(); ctx.arc(sx, sy, glowR, 0, Math.PI * 2); ctx.fill();
 
-          // Front face
-          ctx.fillStyle = th.wallFront;
-          ctx.fillRect(px, py + TILE - wallDepth, TILE, wallDepth);
+      // Staircase frame (2.5D wooden stairwell)
+      const w = 44, h = 50;
+      ctx.fillStyle = '#231612';
+      ctx.strokeStyle = near ? '#ffd54f' : (goingUp ? '#c89b52' : '#b388ff');
+      ctx.lineWidth = near ? 2.8 : 2.0;
+      ctx.beginPath();
+      ctx.roundRect(sx - w / 2, sy - h / 2, w, h, 6);
+      ctx.fill();
+      ctx.stroke();
 
-          // Top roof face
-          ctx.fillStyle = th.wallTop;
-          ctx.fillRect(px, py - 4, TILE, TILE - wallDepth + 5);
-
-          // Subtle Vietnamese tiled roof rib accent
-          ctx.fillStyle = th.wallTrim;
-          ctx.fillRect(px, py + TILE - wallDepth - 2, TILE, 2.5);
-          ctx.fillStyle = 'rgba(255,255,255,0.08)';
-          ctx.fillRect(px + 3, py - 2, TILE - 6, 4);
-        }
+      // 6 wooden steps shaded to suggest depth (ascending vs descending!)
+      const steps = 6;
+      const stepH = (h - 8) / steps;
+      for (let i = 0; i < steps; i++) {
+        const shade = goingUp ? (0.38 + (i / steps) * 0.48) : (0.82 - (i / steps) * 0.48);
+        const r = Math.round(115 * shade), g = Math.round(78 * shade), b = Math.round(52 * shade);
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.fillRect(sx - w / 2 + 5, sy - h / 2 + 4 + i * stepH, w - 10, stepH - 1.5);
       }
+
+      // Wooden handrails on left & right sides
+      ctx.fillStyle = '#6d4c41';
+      ctx.fillRect(sx - w / 2 + 1, sy - h / 2 + 2, 4, h - 4);
+      ctx.fillRect(sx + w / 2 - 5, sy - h / 2 + 2, 4, h - 4);
+
+      // Animated direction badge (▲ LÊN T2 / ▼ XUỐNG T1)
+      const bob = Math.sin(time * 5 + stair.id) * 2.5;
+      ctx.font = '800 11px "Baloo 2", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+      const tag = goingUp ? '🪜 ▲ LÊN TẦNG 2' : '🪜 ▼ XUỐNG TẦNG 1';
+      ctx.strokeText(tag, sx, sy - h / 2 - 8 + bob);
+      ctx.fillStyle = goingUp ? '#ffd54f' : '#d1c4e9';
+      ctx.fillText(tag, sx, sy - h / 2 - 8 + bob);
+      ctx.restore();
+    }
+
+    drawCloset(ctx, cl, viewer, time) {
+      const TILE = RN.RitualData.CFG.TILE;
+      const cx = cl.x * TILE;
+      const cy = cl.y * TILE;
+      const near = Math.hypot(cl.x - viewer.x, cl.y - viewer.y) < 2.1;
+      const allyInside = !viewer.isWarden && cl.occupant >= 0;
+
+      ctx.save();
+      // Ground shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 16, 19, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle interactive highlight when standing near
+      if (near) {
+        const pulse = 0.28 + Math.sin(time * 7) * 0.12;
+        ctx.fillStyle = viewer.isWarden ? `rgba(255, 82, 82, ${pulse.toFixed(2)})` : `rgba(128, 222, 234, ${pulse.toFixed(2)})`;
+        ctx.beginPath(); ctx.arc(cx, cy, 24, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // 2.5D Antique Wooden Wardrobe body
+      const w = 32, h = 34;
+      // Top crown cap
+      ctx.fillStyle = '#5d3a27';
+      ctx.strokeStyle = near ? (viewer.isWarden ? '#ff8a80' : '#80deea') : '#2b1810';
+      ctx.lineWidth = near ? 2.2 : 1.6;
+      ctx.beginPath();
+      ctx.roundRect(cx - w / 2 - 2, cy - h / 2 - 6, w + 4, 9, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // Double doors front panel
+      ctx.fillStyle = '#4a2c1d';
+      ctx.beginPath();
+      ctx.roundRect(cx - w / 2, cy - h / 2 + 1, w, h - 2, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // Center vertical seam between left & right doors
+      ctx.strokeStyle = '#1f1009';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - h / 2 + 2);
+      ctx.lineTo(cx, cy + h / 2 - 2);
+      ctx.stroke();
+
+      // Louvered wooden slats (khe chớp để nhìn ra ngoài!)
+      ctx.strokeStyle = 'rgba(18, 9, 5, 0.72)';
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 4; i++) {
+        const sy = cy - h / 2 + 7 + i * 4;
+        ctx.beginPath();
+        ctx.moveTo(cx - w / 2 + 4, sy); ctx.lineTo(cx - 3, sy);
+        ctx.moveTo(cx + 3, sy); ctx.lineTo(cx + w / 2 - 4, sy);
+        ctx.stroke();
+      }
+
+      // Brass door handles
+      ctx.fillStyle = '#ffd54f';
+      ctx.beginPath();
+      ctx.arc(cx - 3.5, cy + 4, 2.0, 0, Math.PI * 2);
+      ctx.arc(cx + 3.5, cy + 4, 2.0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Teammate-only subtle occupied icon (NEVER visible to Warden!)
+      if (allyInside) {
+        ctx.font = '700 11px "Baloo 2", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#80deea';
+        ctx.fillText('🚪 Có người trốn', cx, cy - h / 2 - 10);
+      }
+      ctx.restore();
+    }
+
+    drawClosetPeekOverlay(ctx, st, self, time) {
+      const C = RN.RitualData.CFG;
+      const VW = C.VIEW_W, VH = C.VIEW_H;
+
+      ctx.save();
+      // Left & right dark wooden cabinet interior frame
+      const sideW = VW * 0.20;
+      const lg = ctx.createLinearGradient(0, 0, sideW + 40, 0);
+      lg.addColorStop(0, 'rgba(16, 8, 5, 0.96)');
+      lg.addColorStop(0.75, 'rgba(22, 11, 7, 0.88)');
+      lg.addColorStop(1, 'rgba(16, 8, 5, 0)');
+      ctx.fillStyle = lg;
+      ctx.fillRect(0, 0, sideW + 40, VH);
+
+      const rg = ctx.createLinearGradient(VW - sideW - 40, 0, VW, 0);
+      rg.addColorStop(0, 'rgba(16, 8, 5, 0)');
+      rg.addColorStop(0.25, 'rgba(22, 11, 7, 0.88)');
+      rg.addColorStop(1, 'rgba(16, 8, 5, 0.96)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(VW - sideW - 40, 0, sideW + 40, VH);
+
+      // Horizontal louvered cabinet shutter slats across top & bottom
+      ctx.fillStyle = 'rgba(14, 7, 4, 0.72)';
+      for (let y = 0; y < VH; y += 34) {
+        if (y > VH * 0.28 && y < VH * 0.70) continue; // clear center eye-slit!
+        ctx.fillRect(0, y, VW, 13);
+      }
+
+      // Top-center Stealth Status Pill
+      const rem = Math.max(0, Math.ceil((C.CLOSET_BREATH_WARN || 22) - (self.closetTimer || 0)));
+      const bw = 490, bh = 38, bx = (VW - bw) / 2, by = 16;
+      ctx.fillStyle = 'rgba(14, 18, 28, 0.90)';
+      ctx.strokeStyle = rem <= 5 ? '#ff9100' : '#80deea';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 12); ctx.fill(); ctx.stroke();
+
+      ctx.font = '800 14px "Baloo 2", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = rem <= 5 ? '#ffab40' : '#b2ebf2';
+      const msg = rem > 0
+        ? `🚪 ĐANG TRỐN TRONG TỦ GỖ (Vô hình với Ma • Nín thở ${rem}s) — [F] / [Space] Ra`
+        : `😮‍💨 HẾT HƠI TRONG TỦ — MA CÓ THỂ NGHE THẤY! Bấm [F] / [Space] bước ra!`;
+      ctx.fillText(msg, VW / 2, by + bh / 2);
+      ctx.restore();
     }
 
     render(ctx, engine, time, dt) {
@@ -449,6 +642,11 @@
 
       const viewer = st.players[st.spectateSlot] || st.players[st.mySlot] || st.players[0];
       const self = st.players[st.mySlot] || st.players[0];
+      const curFloor = viewer ? (viewer.floor || 0) : 0;
+      const curGrid = (st.map.floors && st.map.floors[curFloor]) || st.map.grid;
+      const floorLanterns = (st.map.lanterns && Array.isArray(st.map.lanterns[0]))
+        ? (st.map.lanterns[curFloor] || [])
+        : (st.map.lanterns || []);
 
       ctx.save();
       ctx.fillStyle = '#07080f';
@@ -463,49 +661,58 @@
       ctx.save();
       ctx.translate(-viewLeft + shakeX, -viewTop + shakeY);
 
-      // 1. Baked 2.5D Base Floor & Walls
-      ctx.drawImage(this.baseCanvas, 0, 0);
+      // 1. Baked 2.5D Base Floor & Walls for CURRENT FLOOR (Tầng 1 or Tầng 2!)
+      ctx.drawImage(this.baseCanvases[curFloor] || this.baseCanvases[0], 0, 0);
 
-      // 2. Exit Gates (top & bottom)
-      for (const g of st.map.gates) {
-        const gx = g.gx * TILE, gy = g.gy * TILE;
-        const w = TILE * 2, h = TILE;
-        ctx.save();
-        if (g.open) {
-          const glow = ctx.createRadialGradient(g.x * TILE, g.y * TILE, 6, g.x * TILE, g.y * TILE, 72);
-          glow.addColorStop(0, 'rgba(105, 240, 174, 0.85)');
-          glow.addColorStop(1, 'rgba(105, 240, 174, 0)');
-          ctx.fillStyle = glow;
-          ctx.beginPath(); ctx.arc(g.x * TILE, g.y * TILE, 72, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#1b5e20';
-          ctx.strokeStyle = '#69f0ae';
-          ctx.lineWidth = 3;
-          ctx.fillRect(gx + 2, gy + 2, w - 4, h - 4);
-          ctx.strokeRect(gx + 2, gy + 2, w - 4, h - 4);
-        } else {
-          ctx.fillStyle = st.endgame ? '#4e342e' : '#261b18';
-          ctx.strokeStyle = st.endgame ? '#ffd54f' : '#795548';
-          ctx.lineWidth = 2.5;
-          ctx.fillRect(gx + 2, gy + 2, w - 4, h - 4);
-          ctx.strokeRect(gx + 2, gy + 2, w - 4, h - 4);
-          // Iron bars
-          ctx.strokeStyle = st.endgame ? '#ffca28' : '#5d4037';
-          for (let i = 1; i <= 5; i++) {
-            ctx.beginPath();
-            ctx.moveTo(gx + (w * i) / 6, gy + 3);
-            ctx.lineTo(gx + (w * i) / 6, gy + h - 3);
-            ctx.stroke();
-          }
+      // 1.5 Staircases (connect Floor 1 <-> Floor 2)
+      if (st.map.stairs) {
+        for (const stair of st.map.stairs) {
+          this.drawStaircase(ctx, stair, curFloor, viewer, time);
         }
-        ctx.fillStyle = g.open ? '#a7ffeb' : (st.endgame ? '#ffd54f' : '#9e9e9e');
-        ctx.font = '800 12px "Baloo 2", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(g.open ? '🚪 THOÁT HIỂM!' : (st.endgame ? `🔒 CỔNG (${Math.round(g.progress * 100)}%)` : '🔒 KHÓA'), gx + w / 2, gy + h / 2 + 4);
-        ctx.restore();
       }
 
-      // 3. Pháp Sư Ward Circles
+      // 2. Exit Gates (Floor 1 only)
+      if (curFloor === 0) {
+        for (const g of st.map.gates) {
+          const gx = g.gx * TILE, gy = g.gy * TILE;
+          const w = TILE * 2, h = TILE;
+          ctx.save();
+          if (g.open) {
+            const glow = ctx.createRadialGradient(g.x * TILE, g.y * TILE, 6, g.x * TILE, g.y * TILE, 72);
+            glow.addColorStop(0, 'rgba(105, 240, 174, 0.85)');
+            glow.addColorStop(1, 'rgba(105, 240, 174, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath(); ctx.arc(g.x * TILE, g.y * TILE, 72, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#1b5e20';
+            ctx.strokeStyle = '#69f0ae';
+            ctx.lineWidth = 3;
+            ctx.fillRect(gx + 2, gy + 2, w - 4, h - 4);
+            ctx.strokeRect(gx + 2, gy + 2, w - 4, h - 4);
+          } else {
+            ctx.fillStyle = st.endgame ? '#4e342e' : '#261b18';
+            ctx.strokeStyle = st.endgame ? '#ffd54f' : '#795548';
+            ctx.lineWidth = 2.5;
+            ctx.fillRect(gx + 2, gy + 2, w - 4, h - 4);
+            ctx.strokeRect(gx + 2, gy + 2, w - 4, h - 4);
+            ctx.strokeStyle = st.endgame ? '#ffca28' : '#5d4037';
+            for (let i = 1; i <= 5; i++) {
+              ctx.beginPath();
+              ctx.moveTo(gx + (w * i) / 6, gy + 3);
+              ctx.lineTo(gx + (w * i) / 6, gy + h - 3);
+              ctx.stroke();
+            }
+          }
+          ctx.fillStyle = g.open ? '#a7ffeb' : (st.endgame ? '#ffd54f' : '#9e9e9e');
+          ctx.font = '800 12px "Baloo 2", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(g.open ? '🚪 THOÁT HIỂM!' : (st.endgame ? `🔒 CỔNG (${Math.round(g.progress * 100)}%)` : '🔒 KHÓA'), gx + w / 2, gy + h / 2 + 4);
+          ctx.restore();
+        }
+      }
+
+      // 3. Pháp Sư Ward Circles (current floor)
       for (const wd of st.wards) {
+        if ((wd.floor || 0) !== curFloor) continue;
         const wx = wd.x * TILE, wy = wd.y * TILE, rad = wd.radius * TILE;
         ctx.save();
         ctx.strokeStyle = '#ce93d8';
@@ -517,11 +724,12 @@
         ctx.restore();
       }
 
-      // 4. Ông Kẹ Spirit Traps
+      // 4. Ông Kẹ Spirit Traps (current floor)
       for (const tr of st.traps) {
+        if ((tr.floor || 0) !== curFloor) continue;
         const tx = tr.x * TILE, ty = tr.y * TILE;
         const distV = Math.hypot(tr.x - viewer.x, tr.y - viewer.y);
-        if (!viewer.isWarden && distV > 3.2) continue; // Hidden to far runners!
+        if (!viewer.isWarden && distV > 3.2) continue;
         ctx.save();
         ctx.globalAlpha = viewer.isWarden ? 0.92 : RN.clamp(1 - (distV - 1.5) / 1.8, 0.15, 0.75);
         ctx.strokeStyle = '#ff7043';
@@ -534,8 +742,9 @@
         ctx.restore();
       }
 
-      // 5. Chests (Rương Cổ)
+      // 5. Chests (Rương Cổ — current floor)
       for (const ch of st.map.chests) {
+        if ((ch.floor || 0) !== curFloor) continue;
         const cx = ch.x * TILE, cy = ch.y * TILE;
         ctx.save();
         if (!ch.opened) {
@@ -543,7 +752,6 @@
           ctx.fillStyle = `rgba(255, 213, 79, ${glow.toFixed(2)})`;
           ctx.beginPath(); ctx.arc(cx, cy, 22, 0, Math.PI * 2); ctx.fill();
         }
-        // Wooden chest box
         ctx.fillStyle = ch.opened ? '#3e2723' : '#795548';
         ctx.strokeStyle = ch.opened ? '#5d4037' : '#ffd54f';
         ctx.lineWidth = 2;
@@ -559,8 +767,17 @@
         ctx.restore();
       }
 
-      // 6. Ritual Altars (3 Tế Đàn Nghi Thức)
+      // 5.5 Hiding Wooden Closets (Tủ Gỗ Ẩn Thân — current floor)
+      if (st.map.closets) {
+        for (const cl of st.map.closets) {
+          if ((cl.floor || 0) !== curFloor) continue;
+          this.drawCloset(ctx, cl, viewer, time);
+        }
+      }
+
+      // 6. Ritual Altars (Tế Đàn Nghi Thức — current floor)
       for (const al of st.map.altars) {
+        if ((al.floor || 0) !== curFloor) continue;
         const ax = al.x * TILE, ay = al.y * TILE;
         ctx.save();
         const auraR = al.done ? 46 : (34 + Math.sin(time * 5 + al.id) * 5);
@@ -570,13 +787,11 @@
         ctx.fillStyle = ag;
         ctx.beginPath(); ctx.arc(ax, ay, auraR, 0, Math.PI * 2); ctx.fill();
 
-        // Stone Ritual Pedestal
         ctx.fillStyle = '#372b38';
         ctx.strokeStyle = al.done ? '#69f0ae' : (al.beingWorked ? '#ffd54f' : '#4fc3f7');
         ctx.lineWidth = 2.6;
         ctx.beginPath(); ctx.arc(ax, ay, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-        // Circular progress arc
         if (al.progress > 0 && !al.done) {
           ctx.strokeStyle = '#ffd54f';
           ctx.lineWidth = 4.5;
@@ -599,8 +814,9 @@
         ctx.restore();
       }
 
-      // 7. Shockwave Rings
+      // 7. Shockwave Rings (current floor)
       for (const r of st.rings) {
+        if ((r.floor || 0) !== curFloor) continue;
         const prog = 1 - r.life / r.maxLife;
         const curR = RN.lerp(r.r0, r.r1, prog) * TILE;
         ctx.save();
@@ -611,18 +827,20 @@
         ctx.restore();
       }
 
-      // 8. Players (sorted by Y for true 2.5D overlap)
+      // 8. Players on CURRENT FLOOR (sorted by Y; hidden closet runners are invisible!)
       const sorted = st.players.slice().sort((a, b) => a.y - b.y);
       for (const p of sorted) {
         if (p.status === 'escaped' || p.status === 'dead') continue;
-        this.drawRitualPlayer(ctx, p, viewer, st, time);
+        if ((p.floor || 0) !== curFloor) continue;
+        if (p.inCloset >= 0) continue;
+        this.drawRitualPlayer(ctx, p, viewer, st, time, curGrid);
       }
 
-      // 9. Hiding Bushes / Dark Alcoves OVER players!
+      // 9. Hiding Bushes / Dark Alcoves OVER players (Floor 1)
       const th = st.map.theme;
       for (let y = 1; y < st.map.rows - 1; y++) {
         for (let x = 1; x < st.map.cols - 1; x++) {
-          if (st.map.grid[y][x] !== T.BUSH) continue;
+          if (curGrid[y][x] !== T.BUSH) continue;
           const bx = (x + 0.5) * TILE, by = (y + 0.5) * TILE;
           const viewerInside = Math.floor(viewer.x) === x && Math.floor(viewer.y) === y;
           ctx.save();
@@ -643,8 +861,9 @@
         }
       }
 
-      // 10. Projectiles (Bùa, Pháo, Cầu lửa Ma Trơi)
+      // 10. Projectiles (current floor)
       for (const pr of st.projectiles) {
+        if ((pr.floor || 0) !== curFloor) continue;
         const px = pr.x * TILE, py = pr.y * TILE;
         ctx.save();
         const g = ctx.createRadialGradient(px, py, 2, px, py, 18);
@@ -658,8 +877,9 @@
         ctx.restore();
       }
 
-      // 11. Particles
+      // 11. Particles (current floor)
       for (const pt of st.particles) {
+        if ((pt.floor || 0) !== curFloor) continue;
         ctx.save();
         ctx.globalAlpha = RN.clamp(pt.life / pt.maxLife, 0, 1);
         ctx.fillStyle = pt.color;
@@ -667,8 +887,8 @@
         ctx.restore();
       }
 
-      // 12. Flickering Lantern Lights (world space)
-      for (const ln of st.map.lanterns) {
+      // 12. Flickering Lantern Lights (current floor)
+      for (const ln of floorLanterns) {
         const lx = ln.x * TILE, ly = ln.y * TILE;
         const flick = 0.85 + Math.sin(time * 7 + ln.phase) * 0.15;
         const g = ctx.createRadialGradient(lx, ly, 2, lx, ly, 42 * flick);
@@ -681,31 +901,36 @@
       ctx.restore(); // End world-space transform
 
       // 13. FOG OF WAR + FLASHLIGHT CONE (Screen-space offscreen composite!)
-      this.drawFogOfWar(ctx, st, viewer, viewLeft, viewTop, time);
+      this.drawFogOfWar(ctx, st, viewer, viewLeft, viewTop, time, curFloor, floorLanterns);
 
       // 14. THROUGH-FOG X-RAY INDICATORS (SOS, Noise Pings, Revealed Auras, Sense Mode, Callouts!)
       ctx.save();
       ctx.translate(-viewLeft + shakeX, -viewTop + shakeY);
 
-      // Noise Pings (visible through fog!)
+      // Noise Pings (full on same floor; dim cross-floor echo with T1/T2 badge!)
       for (const np of st.noisePings) {
+        const sameFl = (np.floor || 0) === curFloor;
         const prog = 1 - np.life / np.maxLife;
         const nx = np.x * TILE, ny = np.y * TILE;
         ctx.save();
-        ctx.globalAlpha = RN.clamp(1 - prog, 0, 1);
+        ctx.globalAlpha = RN.clamp((1 - prog) * (sameFl ? 1 : 0.45), 0, 1);
         ctx.strokeStyle = np.color;
-        ctx.lineWidth = 3;
+        ctx.lineWidth = sameFl ? 3 : 2;
+        if (!sameFl) ctx.setLineDash([6, 4]);
         ctx.beginPath(); ctx.arc(nx, ny, 14 + prog * 48, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
         ctx.font = '800 12px "Baloo 2", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = np.color;
-        ctx.fillText(np.label, nx, ny - 18 - prog * 12);
+        const lbl = sameFl ? np.label : `[T${(np.floor || 0) + 1}] ${np.label}`;
+        ctx.fillText(lbl, nx, ny - 18 - prog * 12);
         ctx.restore();
       }
 
-      // Through-fog Player Auras (Captured / Downed SOS for allies, Revealed/Hunt Aura!)
+      // Through-fog Player Auras (same floor; hidden closet runners never reveal!)
       for (const p of st.players) {
-        if (p === viewer || p.status === 'escaped' || p.status === 'dead') continue;
+        if (p === viewer || p.status === 'escaped' || p.status === 'dead' || p.inCloset >= 0) continue;
+        if ((p.floor || 0) !== curFloor) continue;
         const isCaptured = !viewer.isWarden && !p.isWarden && p.status === 'captured';
         const showDowned = !viewer.isWarden && !p.isWarden && p.status === 'downed';
         const showRevealed = p.revealedTimer > 0 && (p.isWarden !== viewer.isWarden);
@@ -728,10 +953,10 @@
         }
       }
 
-      // Trinh Sát Sense: highlight unopened chests & unfinished altars through darkness!
+      // Trinh Sát Sense: highlight unopened chests on current floor through darkness!
       if (!viewer.isWarden && viewer.senseTimer > 0) {
         for (const ch of st.map.chests) {
-          if (ch.opened) continue;
+          if (ch.opened || (ch.floor || 0) !== curFloor) continue;
           ctx.save();
           ctx.strokeStyle = ch.loot && ch.loot.kind === 'relic' ? '#ffd54f' : '#80deea';
           ctx.lineWidth = 2;
@@ -740,8 +965,9 @@
         }
       }
 
-      // Floating Comic/Horror Callouts
+      // Floating Comic/Horror Callouts (current floor)
       for (const c of st.callouts) {
+        if ((c.floor || 0) !== curFloor) continue;
         const prog = 1 - c.life / c.maxLife;
         const alpha = prog < 0.7 ? 1 : (1 - prog) / 0.3;
         ctx.save();
@@ -758,8 +984,21 @@
       }
       ctx.restore();
 
-      // 15. Off-screen Edge Pointers for important Objectives (Altars / Gates / SOS Downed Ally)
-      this.drawObjectiveArrows(ctx, st, viewer, viewLeft, viewTop, time);
+      // 15. Off-screen Edge Pointers for Objectives (Altars / Gates / SOS / Cross-floor Stairs!)
+      this.drawObjectiveArrows(ctx, st, viewer, viewLeft, viewTop, time, curFloor);
+
+      // 15.5 Closet Wooden Shutter Peek Overlay when hiding inside a wardrobe!
+      if (self && self.inCloset >= 0 && (st.phase === 'ritual' || st.phase === 'endgame')) {
+        this.drawClosetPeekOverlay(ctx, st, self, time);
+      }
+
+      // 15.8 Floor Transition Flash (brief atmospheric transition when climbing stairs)
+      if (viewer && viewer.floorFlash > 0) {
+        ctx.save();
+        ctx.fillStyle = `rgba(12, 8, 22, ${(viewer.floorFlash * 1.15).toFixed(3)})`;
+        ctx.fillRect(0, 0, VW, VH);
+        ctx.restore();
+      }
 
       // 16. Heartbeat Terror Red Vignette
       if (st.tension > 0.05 && (st.phase === 'ritual' || st.phase === 'endgame')) {
@@ -791,7 +1030,7 @@
       ctx.restore();
     }
 
-    drawRitualPlayer(ctx, p, viewer, st, time) {
+    drawRitualPlayer(ctx, p, viewer, st, time, curGrid) {
       const D = RN.RitualData;
       const C = D.CFG;
       const TILE = C.TILE;
@@ -800,7 +1039,8 @@
       const dist = Math.hypot(p.x - viewer.x, p.y - viewer.y);
       const gx = RN.clamp(Math.floor(p.x), 0, C.COLS - 1);
       const gy = RN.clamp(Math.floor(p.y), 0, C.ROWS - 1);
-      const inBush = st.map.grid[gy] && st.map.grid[gy][gx] === D.TILES.BUSH;
+      const grid = curGrid || st.map.grid;
+      const inBush = grid[gy] && grid[gy][gx] === D.TILES.BUSH;
 
       // Bush stealth against opposing side
       let alpha = 1;
@@ -921,11 +1161,13 @@
 
 
 
-    drawFogOfWar(ctx, st, viewer, viewLeft, viewTop, time) {
+    drawFogOfWar(ctx, st, viewer, viewLeft, viewTop, time, curFloor, floorLanterns) {
       const D = RN.RitualData;
       const C = D.CFG;
       const VW = C.VIEW_W, VH = C.VIEW_H;
       const TILE = C.TILE;
+      const fl = curFloor || 0;
+      const lanterns = floorLanterns || [];
 
       if (this.fogCanvas.width !== VW || this.fogCanvas.height !== VH) {
         this.fogCanvas.width = VW;
@@ -950,6 +1192,7 @@
       let baseVis = viewer.isWarden ? C.VISION_WARDEN : (C.VISION_RUNNER + roleDef.visionBonus);
       if (blackout) baseVis *= 0.48;
       if (viewer.status === 'downed') baseVis *= 0.62;
+      if (viewer.inCloset >= 0) baseVis *= 0.85;
       const visPx = baseVis * TILE;
 
       // Personal radial aura
@@ -961,7 +1204,7 @@
       fctx.beginPath(); fctx.arc(vx, vy, visPx, 0, Math.PI * 2); fctx.fill();
 
       // Directional Flashlight / Spirit Vision Cone
-      if (!blackout) {
+      if (!blackout && viewer.inCloset < 0) {
         const ang = Math.atan2(viewer.facingY, viewer.facingX);
         const range = (viewer.isWarden ? C.FLASHLIGHT_RANGE * 0.95 : (C.FLASHLIGHT_RANGE + roleDef.visionBonus * 1.1)) * TILE;
         const half = C.FLASHLIGHT_HALF_ANGLE;
@@ -977,8 +1220,22 @@
         fctx.fill();
       }
 
-      // Soft dim ambient glow around Ritual Altars & Open Gates so they look mysterious in the fog
+      // Soft dim ambient glow around Staircases so players always spot stairs clearly!
+      if (st.map.stairs) {
+        for (const stair of st.map.stairs) {
+          const sx = stair.x * TILE - viewLeft, sy = stair.y * TILE - viewTop;
+          if (sx < -100 || sy < -100 || sx > VW + 100 || sy > VH + 100) continue;
+          const sg = fctx.createRadialGradient(sx, sy, 4, sx, sy, 66);
+          sg.addColorStop(0, 'rgba(0,0,0,0.62)');
+          sg.addColorStop(1, 'rgba(0,0,0,0)');
+          fctx.fillStyle = sg;
+          fctx.beginPath(); fctx.arc(sx, sy, 66, 0, Math.PI * 2); fctx.fill();
+        }
+      }
+
+      // Soft dim ambient glow around Ritual Altars & Open Gates on CURRENT FLOOR
       for (const al of st.map.altars) {
+        if ((al.floor || 0) !== fl) continue;
         const ax = al.x * TILE - viewLeft, ay = al.y * TILE - viewTop;
         const r = al.done ? 95 : 68;
         const ag = fctx.createRadialGradient(ax, ay, 4, ax, ay, r);
@@ -987,7 +1244,7 @@
         fctx.fillStyle = ag;
         fctx.beginPath(); fctx.arc(ax, ay, r, 0, Math.PI * 2); fctx.fill();
       }
-      if (st.endgame) {
+      if (st.endgame && fl === 0) {
         for (const g of st.map.gates) {
           const gx = g.x * TILE - viewLeft, gy = g.y * TILE - viewTop;
           const gg = fctx.createRadialGradient(gx, gy, 8, gx, gy, 115);
@@ -998,8 +1255,8 @@
         }
       }
 
-      // Flickering oil lanterns punch tiny warm holes
-      for (const ln of st.map.lanterns) {
+      // Flickering oil lanterns on current floor punch tiny warm holes
+      for (const ln of lanterns) {
         const lx = ln.x * TILE - viewLeft, ly = ln.y * TILE - viewTop;
         if (lx < -80 || ly < -80 || lx > VW + 80 || ly > VH + 80) continue;
         const r = 46 + Math.sin(time * 6 + ln.phase) * 5;
@@ -1014,20 +1271,48 @@
       ctx.drawImage(this.fogCanvas, 0, 0);
     }
 
-    drawObjectiveArrows(ctx, st, viewer, viewLeft, viewTop, time) {
+    drawObjectiveArrows(ctx, st, viewer, viewLeft, viewTop, time, curFloor) {
       const C = RN.RitualData.CFG;
       const TILE = C.TILE;
       const VW = C.VIEW_W, VH = C.VIEW_H;
+      const fl = curFloor || 0;
       const targets = [];
+      let needOtherFloor = false;
 
       if (st.endgame) {
-        st.map.gates.forEach(g => targets.push({ x: g.x, y: g.y, color: '#69f0ae', icon: '🚪' }));
+        st.map.gates.forEach(g => {
+          if ((g.floor || 0) === fl) targets.push({ x: g.x, y: g.y, color: '#69f0ae', icon: '🚪' });
+          else needOtherFloor = true;
+        });
       } else {
-        st.map.altars.filter(a => !a.done).forEach(a => targets.push({ x: a.x, y: a.y, color: '#4fc3f7', icon: '🕯️' }));
+        st.map.altars.filter(a => !a.done).forEach(a => {
+          if ((a.floor || 0) === fl) targets.push({ x: a.x, y: a.y, color: '#4fc3f7', icon: '🕯️' });
+          else needOtherFloor = true;
+        });
       }
       if (!viewer.isWarden) {
         st.players.filter(p => !p.isWarden && (p.status === 'downed' || p.status === 'captured')).forEach(p => {
-          targets.push({ x: p.x, y: p.y, color: p.status === 'captured' ? '#ff9100' : '#ff5252', icon: p.status === 'captured' ? '⛓️' : '🆘' });
+          if ((p.floor || 0) === fl) {
+            targets.push({ x: p.x, y: p.y, color: p.status === 'captured' ? '#ff9100' : '#ff5252', icon: p.status === 'captured' ? '⛓️' : '🆘' });
+          } else {
+            needOtherFloor = true;
+          }
+        });
+      }
+
+      // If an active objective or SOS ally is on the OTHER floor, point to nearest staircase!
+      if (needOtherFloor && st.map.stairs && st.map.stairs.length) {
+        let nearSt = st.map.stairs[0], bestD = 1e9;
+        for (const s of st.map.stairs) {
+          const d = Math.hypot(s.x - viewer.x, s.y - viewer.y);
+          if (d < bestD) { bestD = d; nearSt = s; }
+        }
+        targets.push({
+          x: nearSt.x,
+          y: nearSt.y,
+          color: fl === 0 ? '#ffd54f' : '#b388ff',
+          icon: '🪜',
+          sub: fl === 0 ? 'T2' : 'T1'
         });
       }
 
@@ -1049,7 +1334,12 @@
         ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.font = '14px "Segoe UI Emoji", sans-serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(tg.icon, 0, 1);
+        ctx.fillText(tg.icon, 0, tg.sub ? -2 : 1);
+        if (tg.sub) {
+          ctx.font = '800 9px "Baloo 2", sans-serif';
+          ctx.fillStyle = tg.color;
+          ctx.fillText(tg.sub, 0, 10);
+        }
         ctx.restore();
       }
     }
@@ -1058,37 +1348,68 @@
       const st = engine.state;
       const C = RN.RitualData.CFG;
       const T = RN.RitualData.TILES;
+      const fl = viewer ? (viewer.floor || 0) : 0;
+      const curGrid = (st.map.floors && st.map.floors[fl]) || st.map.grid;
+      const expFloor = (engine.explored && Array.isArray(engine.explored[0]) && engine.explored[0][0] instanceof Uint8Array)
+        ? engine.explored[fl]
+        : engine.explored;
+
       const scale = 3.1;
       const mw = Math.round(C.COLS * scale);
       const mh = Math.round(C.ROWS * scale);
       const mx = C.VIEW_W - mw - 14;
-      const my = 12;
+      const my = 32;
 
       ctx.save();
+      // Floor indicator pill right above minimap!
+      ctx.fillStyle = fl === 1 ? 'rgba(62, 24, 92, 0.92)' : 'rgba(16, 28, 42, 0.90)';
+      ctx.strokeStyle = fl === 1 ? '#ce93d8' : '#ffd54f';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.roundRect(mx - 4, 6, mw + 8, 22, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = fl === 1 ? '#f3e5f5' : '#ffe082';
+      ctx.font = '800 11.5px "Baloo 2", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(fl === 1 ? '🏚️ TẦNG 2 (GÁC TRÊN) • 🪜 [F]' : '🏠 TẦNG 1 (TẦNG TRỆT) • 🪜 [F]', mx + mw / 2, 17);
+
       ctx.fillStyle = 'rgba(10, 12, 22, 0.82)';
-      ctx.strokeStyle = 'rgba(255, 213, 79, 0.45)';
+      ctx.strokeStyle = fl === 1 ? 'rgba(206, 147, 216, 0.55)' : 'rgba(255, 213, 79, 0.45)';
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.roundRect(mx - 4, my - 4, mw + 8, mh + 8, 10); ctx.fill(); ctx.stroke();
 
       for (let y = 0; y < C.ROWS; y++) {
         for (let x = 0; x < C.COLS; x++) {
-          const explored = engine.explored && engine.explored[y][x];
+          const explored = expFloor && expFloor[y] && expFloor[y][x];
           if (!explored && !viewer.isWarden) continue;
-          const v = st.map.grid[y][x];
-          if (v === T.WALL) ctx.fillStyle = explored ? '#5c4b51' : '#2c2530';
-          else if (v === T.WOOD) ctx.fillStyle = explored ? '#3d302a' : '#1b161b';
-          else ctx.fillStyle = explored ? '#242938' : '#121520';
+          const v = curGrid[y][x];
+          if (v === T.WALL) ctx.fillStyle = explored ? (fl === 1 ? '#6e4a66' : '#5c4b51') : '#2c2530';
+          else if (v === T.WOOD) ctx.fillStyle = explored ? (fl === 1 ? '#4b3328' : '#3d302a') : '#1b161b';
+          else ctx.fillStyle = explored ? (fl === 1 ? '#292033' : '#242938') : '#121520';
           ctx.fillRect(mx + x * scale, my + y * scale, scale, scale);
         }
       }
 
-      // Altars
-      for (const al of st.map.altars) {
-        ctx.fillStyle = al.done ? '#69f0ae' : '#4fc3f7';
-        ctx.beginPath(); ctx.arc(mx + al.x * scale, my + al.y * scale, 3.6, 0, Math.PI * 2); ctx.fill();
+      // Staircases on minimap (bright gold squares!)
+      if (st.map.stairs) {
+        for (const s of st.map.stairs) {
+          ctx.fillStyle = '#ffd54f';
+          ctx.fillRect(mx + s.x * scale - 2.6, my + s.y * scale - 2.6, 5.2, 5.2);
+          ctx.strokeStyle = '#1b1024';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(mx + s.x * scale - 2.6, my + s.y * scale - 2.6, 5.2, 5.2);
+        }
       }
-      // Gates (Endgame)
-      if (st.endgame) {
+
+      // Altars (solid on current floor, hollow outline if on other floor)
+      for (const al of st.map.altars) {
+        const same = (al.floor || 0) === fl;
+        const col = al.done ? '#69f0ae' : '#4fc3f7';
+        ctx.beginPath(); ctx.arc(mx + al.x * scale, my + al.y * scale, 3.6, 0, Math.PI * 2);
+        if (same) { ctx.fillStyle = col; ctx.fill(); }
+        else { ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.stroke(); }
+      }
+      // Gates (Endgame, Floor 1)
+      if (st.endgame && fl === 0) {
         for (const g of st.map.gates) {
           ctx.fillStyle = g.open ? '#69f0ae' : '#ffd54f';
           ctx.fillRect(mx + g.gx * scale - 1, my + g.gy * scale - 1, scale * 2 + 2, scale + 2);
@@ -1097,16 +1418,20 @@
       // Noise pings
       for (const np of st.noisePings) {
         ctx.strokeStyle = np.color;
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = (np.floor || 0) === fl ? 1.8 : 1.0;
         ctx.beginPath(); ctx.arc(mx + np.x * scale, my + np.y * scale, 5 + Math.sin(time * 12) * 2, 0, Math.PI * 2); ctx.stroke();
       }
-      // Players on minimap (Teammates for Runners, revealed players for Warden)
+      // Players on minimap (Teammates for Runners, revealed players for Warden — never reveals closet runners!)
       for (const p of st.players) {
         if (p.status === 'escaped' || p.status === 'dead') continue;
+        if (viewer.isWarden && p !== viewer && p.inCloset >= 0) continue;
         const show = (p === viewer) || (!viewer.isWarden && !p.isWarden) || p.revealedTimer > 0;
         if (!show) continue;
-        ctx.fillStyle = p === viewer ? '#ffd54f' : (p.isWarden ? '#ff1744' : ((p.status === 'downed' || p.status === 'captured') ? '#ff9100' : '#80deea'));
-        ctx.beginPath(); ctx.arc(mx + p.x * scale, my + p.y * scale, p === viewer ? 3.8 : 2.8, 0, Math.PI * 2); ctx.fill();
+        const same = (p.floor || 0) === fl;
+        const col = p === viewer ? '#ffd54f' : (p.isWarden ? '#ff1744' : ((p.status === 'downed' || p.status === 'captured') ? '#ff9100' : '#80deea'));
+        ctx.beginPath(); ctx.arc(mx + p.x * scale, my + p.y * scale, p === viewer ? 3.8 : 2.8, 0, Math.PI * 2);
+        if (same) { ctx.fillStyle = col; ctx.fill(); }
+        else { ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke(); }
       }
       ctx.restore();
     }
