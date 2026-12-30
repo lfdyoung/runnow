@@ -58,9 +58,9 @@
     },
     ritual: {
       id: 'ritual',
-      name: 'Đêm Nghi Thức 4v1',
-      short: 'Nghi Thức 4v1',
-      desc: '5 người (4 Chạy vs 1 Ác Linh ngẫu nhiên) trên 48 bản đồ 2 tầng có cầu thang & tủ gỗ ẩn thân! Hoàn thành 5 Tế Đàn & mở cổng thoát hiểm!'
+      name: 'Đêm Nghi Thức',
+      short: 'Nghi Thức',
+      desc: 'Tùy chọn tối đa 5 người (1–2 Boss hút máu & mạnh dần theo nghi lễ vs 1–4 Chạy) • 48 map 2 tầng đổi map nửa trận, chỗ trốn theo map, đèn pin, 8 đạo cụ rương & nối mạch mở cổng!'
     }
   };
 

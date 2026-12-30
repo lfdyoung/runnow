@@ -3,22 +3,30 @@
   const RN = (global.RunNow = global.RunNow || {});
   const TAU = Math.PI * 2;
 
-  // ==================== UPGRADED 2.5D RUNNER SPRITES ====================
+  // ==================== UPGRADED 2.5D CUSTOMIZABLE RUNNER SPRITES ====================
   function drawRitualRunnerSprite(ctx, roleDef, x, y, opts) {
     const {
-      facingX = 1, facingY = 0, moving = false, sprinting = false, animTime = 0,
+      facingX = 1, facingY = 0, moving = false, sprinting = false, sneaking = false,
+      flashlightOn = true, animTime = 0,
       downed = false, trapped = false, hurt = false, fatigued = false,
       interacting = false, scale = 1, time = 0
     } = opts || {};
 
-    const freq = sprinting ? 18 : 13;
+    const freq = sprinting ? 18 : (sneaking ? 9 : 13);
     const cycle = animTime * freq;
-    const bob = downed ? 0 : (moving ? Math.abs(Math.sin(cycle)) * (sprinting ? 4.8 : 3.4) : Math.sin(time * 3.0) * 0.9);
-    const stride = downed ? 0 : (moving ? Math.sin(cycle) * (sprinting ? 7.2 : 5.2) : 0);
-    const armSwing = downed ? 0 : (moving ? Math.sin(cycle) * (sprinting ? 0.65 : 0.42) : Math.sin(time * 2.5) * 0.06);
-    const squash = downed ? 0 : (moving ? Math.sin(cycle * 2) * (sprinting ? 0.08 : 0.05) : Math.sin(time * 2.6) * 0.02);
-    const lean = downed ? 0 : (moving ? RN.clamp(facingX * (sprinting ? 0.14 : 0.08), -0.16, 0.16) : 0);
+    const bob = downed ? 0 : (moving ? Math.abs(Math.sin(cycle)) * (sprinting ? 4.8 : (sneaking ? 1.6 : 3.4)) : Math.sin(time * 3.0) * 0.9);
+    const stride = downed ? 0 : (moving ? Math.sin(cycle) * (sprinting ? 7.2 : (sneaking ? 3.2 : 5.2)) : 0);
+    const armSwing = downed ? 0 : (moving ? Math.sin(cycle) * (sprinting ? 0.65 : (sneaking ? 0.22 : 0.42)) : Math.sin(time * 2.5) * 0.06);
+    const squash = downed ? 0 : (moving ? Math.sin(cycle * 2) * (sprinting ? 0.08 : 0.04) : Math.sin(time * 2.6) * 0.02);
+    const lean = downed ? 0 : (moving ? RN.clamp(facingX * (sprinting ? 0.14 : (sneaking ? 0.10 : 0.08)), -0.16, 0.16) : 0);
     const dir = facingX >= 0 ? 1 : -1;
+
+    const robeCol = roleDef.robe || '#4a148c';
+    const trimCol = roleDef.trim || '#ffd54f';
+    const skinCol = roleDef.skin || '#f6d2b0';
+    const hairCol = roleDef.hair || '#1c1824';
+    const hairStyle = roleDef.hairStyle || 'short';
+    const hatId = roleDef.hat || 'none';
 
     ctx.save();
     ctx.translate(x, y);
@@ -52,15 +60,15 @@
       ctx.rotate(Math.PI * 0.42 + crawl);
       ctx.translate(4, 2);
     } else {
-      ctx.translate(0, -bob);
+      ctx.translate(0, -bob + (sneaking ? 2.5 : 0));
       ctx.rotate(lean);
-      ctx.scale(1 - squash, 1 + squash);
+      ctx.scale(1 - squash, (1 + squash) * (sneaking ? 0.90 : 1));
     }
 
     // Animated Cloak / Scarf Tail behind character
     if (!downed) {
       const flutter = Math.sin(time * (sprinting ? 18 : 8)) * (moving ? 4.5 : 1.5);
-      ctx.fillStyle = roleDef.robe;
+      ctx.fillStyle = robeCol;
       ctx.globalAlpha *= 0.85;
       ctx.beginPath();
       ctx.moveTo(-6 * dir, -2);
@@ -84,7 +92,7 @@
     ctx.save();
     ctx.translate(-8 * dir, 0);
     ctx.rotate(-armSwing * dir);
-    ctx.fillStyle = hurt ? '#ff5252' : roleDef.robe;
+    ctx.fillStyle = hurt ? '#ff5252' : robeCol;
     ctx.strokeStyle = 'rgba(0,0,0,0.45)';
     ctx.lineWidth = 1.3;
     ctx.beginPath();
@@ -92,8 +100,8 @@
     ctx.fill(); ctx.stroke();
     ctx.restore();
 
-    // Traditional Vietnamese Tunic / Cloak Torso
-    ctx.fillStyle = hurt ? '#ff5252' : roleDef.robe;
+    // Outfit Torso (Customized Color & Trim!)
+    ctx.fillStyle = hurt ? '#ff5252' : robeCol;
     ctx.strokeStyle = 'rgba(0,0,0,0.5)';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
@@ -105,18 +113,18 @@
     ctx.fill();
     ctx.stroke();
 
-    // Embroidered Role Sash & Belt
-    ctx.fillStyle = roleDef.trim;
+    // Embroidered Sash & Belt
+    ctx.fillStyle = trimCol;
     ctx.fillRect(-3.2, -2.5, 6.4, 12.2);
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.fillRect(-10.5, 4.5, 21, 2.2);
 
-    // Front Arm + Role Held Weapon/Tool
+    // Front Arm + Handheld Flashlight (glows when ON, dark metal when OFF!)
     ctx.save();
     const handX = 9.5 * dir;
     ctx.translate(handX, 0);
     ctx.rotate((interacting ? -0.45 + Math.sin(time * 10) * 0.15 : armSwing) * dir);
-    ctx.fillStyle = hurt ? '#ff5252' : roleDef.robe;
+    ctx.fillStyle = hurt ? '#ff5252' : robeCol;
     ctx.strokeStyle = 'rgba(0,0,0,0.45)';
     ctx.lineWidth = 1.3;
     ctx.beginPath();
@@ -124,48 +132,40 @@
     ctx.fill(); ctx.stroke();
 
     // Hand
-    ctx.fillStyle = roleDef.skin;
+    ctx.fillStyle = skinCol;
     ctx.beginPath(); ctx.arc(0, 8, 2.8, 0, TAU); ctx.fill();
 
-    // Role Signature Equipment
-    if (roleDef.id === 'phap_su') {
-      ctx.strokeStyle = '#ffd54f';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.moveTo(2 * dir, -12); ctx.lineTo(2 * dir, 12); ctx.stroke();
-      const orbGlow = 0.65 + Math.sin(time * 7) * 0.35;
-      ctx.fillStyle = `rgba(186, 104, 200, ${orbGlow.toFixed(2)})`;
-      ctx.beginPath(); ctx.arc(2 * dir, -13, 6.5, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#e1bee7';
-      ctx.beginPath(); ctx.arc(2 * dir, -13, 3.6, 0, TAU); ctx.fill();
-    } else if (roleDef.id === 'trinh_sat') {
-      ctx.fillStyle = '#b0bec5';
-      ctx.fillRect(-2, 4, 8 * dir, 4);
+    // Flashlight barrel in hand
+    ctx.fillStyle = '#455a64';
+    ctx.fillRect(-1.5, 4.5, 7.5 * dir, 3.6);
+    if (flashlightOn && !downed) {
       ctx.fillStyle = '#fff59d';
-      ctx.beginPath(); ctx.arc(6 * dir, 6, 2.8, 0, TAU); ctx.fill();
-    } else if (roleDef.id === 'chien_binh') {
-      ctx.strokeStyle = '#ffb74d';
-      ctx.lineWidth = 3.2;
-      ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(4 * dir, 12); ctx.stroke();
-      // Fluttering red tassel on exorcist staff
-      ctx.strokeStyle = '#ef5350';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, -11);
-      ctx.quadraticCurveTo(-5 * dir, -8 + Math.sin(time * 12) * 3, -8 * dir, -4);
-      ctx.stroke();
-    } else if (roleDef.id === 'ho_tro') {
-      ctx.fillStyle = '#69f0ae';
-      ctx.strokeStyle = '#14532d';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.roundRect(-4, 3, 8.5, 8.5, 2.5); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#14532d';
-      ctx.fillRect(-1, 4.5, 2, 5.5);
-      ctx.fillRect(-2.7, 6.2, 5.4, 2);
+      ctx.shadowColor = '#fff176';
+      ctx.shadowBlur = 7;
+      ctx.beginPath(); ctx.arc(6.2 * dir, 6.3, 2.6, 0, TAU); ctx.fill();
+      ctx.shadowBlur = 0;
+    } else {
+      ctx.fillStyle = '#263238';
+      ctx.beginPath(); ctx.arc(6.2 * dir, 6.3, 2.1, 0, TAU); ctx.fill();
     }
     ctx.restore();
 
+    // Long hair / Ponytail behind head
+    if (hairStyle === 'long') {
+      ctx.fillStyle = hairCol;
+      ctx.beginPath();
+      ctx.roundRect(-12.5, -14, 25, 21, 7);
+      ctx.fill();
+    } else if (hairStyle === 'ponytail') {
+      ctx.fillStyle = hairCol;
+      const sway = Math.sin(time * (sprinting ? 14 : 6)) * 2.5;
+      ctx.beginPath();
+      ctx.ellipse(-11.5 * dir, -10 + sway * 0.3, 4.8, 8.5, 0.35 * dir, 0, TAU);
+      ctx.fill();
+    }
+
     // Head
-    ctx.fillStyle = roleDef.skin;
+    ctx.fillStyle = skinCol;
     ctx.strokeStyle = 'rgba(0,0,0,0.45)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -173,34 +173,84 @@
     ctx.fill();
     ctx.stroke();
 
-    // Headgear per role
-    if (roleDef.id === 'phap_su') {
-      ctx.fillStyle = '#4a148c';
-      ctx.beginPath(); ctx.roundRect(-12, -22.5, 24, 10, 4); ctx.fill();
-      ctx.fillStyle = '#ffd54f';
-      ctx.beginPath(); ctx.arc(0, -17.5, 3.3, 0, TAU); ctx.fill();
-    } else if (roleDef.id === 'trinh_sat') {
-      ctx.fillStyle = '#1b4965';
-      ctx.beginPath(); ctx.arc(0, -13.5, 11.9, Math.PI, TAU); ctx.fill();
-      ctx.fillStyle = '#4fc3f7';
-      ctx.fillRect(-11, -15.5, 22, 3);
-    } else if (roleDef.id === 'chien_binh') {
-      ctx.fillStyle = roleDef.hair;
-      ctx.beginPath(); ctx.arc(0, -13.5, 11.9, Math.PI, TAU); ctx.fill();
-      ctx.fillStyle = '#ef5350';
-      ctx.fillRect(-11.5, -16.5, 23, 3.6);
-      // Bandana tails fluttering
+    // Hair Styles
+    ctx.fillStyle = hairCol;
+    if (hairStyle === 'spiky') {
+      ctx.beginPath();
+      ctx.arc(0, -13.5, 11.8, Math.PI, TAU);
+      ctx.lineTo(11, -18); ctx.lineTo(6, -24); ctx.lineTo(2, -19);
+      ctx.lineTo(-1, -26); ctx.lineTo(-5, -19); ctx.lineTo(-10, -24);
+      ctx.lineTo(-12, -14);
+      ctx.closePath();
+      ctx.fill();
+    } else if (hairStyle === 'bun') {
+      ctx.beginPath(); ctx.arc(0, -13.5, 11.8, Math.PI, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -23.5, 5.2, 0, TAU); ctx.fill();
+      ctx.fillStyle = trimCol;
+      ctx.fillRect(-5, -20.5, 10, 2.2);
+    } else {
+      ctx.beginPath(); ctx.arc(0, -13.5, 11.8, Math.PI, TAU); ctx.fill();
+      if (hairStyle === 'long') {
+        ctx.fillRect(-12, -14, 3.6, 12);
+        ctx.fillRect(8.4, -14, 3.6, 12);
+      }
+    }
+
+    // Hats / Headgear (6 options!)
+    if (hatId === 'non_la') {
+      // Iconic Vietnamese conical hat (Nón Lá)
+      ctx.fillStyle = '#e6c280';
+      ctx.strokeStyle = '#8d6e63';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-18, -15.5);
+      ctx.lineTo(0, -31);
+      ctx.lineTo(18, -15.5);
+      ctx.quadraticCurveTo(0, -12, -18, -15.5);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(141, 110, 99, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-12, -19); ctx.quadraticCurveTo(0, -17, 12, -19);
+      ctx.moveTo(-7, -23.5); ctx.quadraticCurveTo(0, -22, 7, -23.5);
+      ctx.stroke();
+    } else if (hatId === 'cap') {
+      ctx.fillStyle = robeCol;
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.arc(0, -15.5, 12.2, Math.PI, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = trimCol;
+      ctx.beginPath();
+      ctx.ellipse(6 * dir, -15.5, 9.5, 3.2, 0, 0, TAU);
+      ctx.fill(); ctx.stroke();
+    } else if (hatId === 'khan_dong') {
+      ctx.fillStyle = robeCol;
+      ctx.strokeStyle = trimCol;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.roundRect(-12.5, -23.5, 25, 10, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = trimCol;
+      ctx.beginPath(); ctx.arc(0, -18.5, 3.2, 0, TAU); ctx.fill();
+    } else if (hatId === 'bandana') {
+      ctx.fillStyle = '#e53935';
+      ctx.fillRect(-11.8, -17, 23.6, 4);
       ctx.beginPath();
       ctx.moveTo(-11 * dir, -15);
-      ctx.lineTo(-17 * dir, -11 + Math.sin(time * 12) * 2);
-      ctx.lineTo(-15 * dir, -17);
+      ctx.lineTo(-17.5 * dir, -11 + Math.sin(time * 12) * 2);
+      ctx.lineTo(-15.5 * dir, -17.5);
+      ctx.closePath();
       ctx.fill();
-    } else {
-      ctx.fillStyle = roleDef.hair;
-      ctx.beginPath(); ctx.arc(0, -13.5, 11.7, Math.PI, TAU); ctx.fill();
-      ctx.beginPath(); ctx.arc(0, -23.5, 4.6, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#69f0ae';
-      ctx.beginPath(); ctx.ellipse(5, -23.5, 4.2, 2.1, -0.4, 0, TAU); ctx.fill();
+    } else if (hatId === 'hood') {
+      ctx.fillStyle = robeCol;
+      ctx.strokeStyle = trimCol;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, -12, 13.8, Math.PI * 0.88, Math.PI * 2.12);
+      ctx.lineTo(12, -3); ctx.lineTo(10, -10);
+      ctx.arc(0, -11, 10.6, 0, Math.PI, true);
+      ctx.lineTo(-12, -3);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
     }
 
     // Expressive Eyes
@@ -232,6 +282,14 @@
       ctx.fill();
     }
 
+    // Quiet Sneak Icon above runner when sneaking!
+    if (sneaking && moving && !downed) {
+      ctx.fillStyle = 'rgba(128, 222, 234, 0.85)';
+      ctx.font = '800 10px "Baloo 2", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🤫', 0, -29);
+    }
+
     // Fatigue sweat drop
     if (fatigued && !downed) {
       const dy = -19 + ((time * 22) % 8);
@@ -243,7 +301,7 @@
       ctx.fill();
     }
 
-    // Mystic channeling aura when praying / opening chest / unsealing gate
+    // Mystic channeling aura when praying / opening chest / solving gate
     if (interacting && !downed) {
       ctx.strokeStyle = 'rgba(105, 240, 174, 0.75)';
       ctx.lineWidth = 2;
@@ -665,15 +723,19 @@
     ctx.restore();
   }
 
-  function renderRitualPortrait(canvas, kind, id, time = 0) {
+  function renderRitualPortrait(canvas, kind, idOrAppearance, time = 0) {
     const ctx = canvas.getContext('2d');
     const D = RN.RitualData;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const cx = canvas.width / 2, cy = canvas.height / 2 + 8;
 
-    const def = kind === 'warden' ? (D.WARDEN_BY_ID[id] || D.WARDENS[0]) : (D.ROLE_BY_ID[id] || D.RUNNER_ROLES[0]);
+    const def = kind === 'warden'
+      ? (D.WARDEN_BY_ID[idOrAppearance] || D.WARDENS[0])
+      : ((typeof idOrAppearance === 'object' || (typeof idOrAppearance === 'string' && idOrAppearance.includes(',')))
+        ? D.appearanceToVisualDef(idOrAppearance, 0)
+        : (D.ROLE_BY_ID[idOrAppearance] || D.appearanceToVisualDef(null, 0)));
     const g = ctx.createRadialGradient(cx, cy - 6, 4, cx, cy - 6, canvas.width * 0.48);
-    g.addColorStop(0, (kind === 'warden' ? def.glow : def.color) + '66');
+    g.addColorStop(0, (kind === 'warden' ? def.glow : (def.color || '#ab47bc')) + '66');
     g.addColorStop(1, '#12101c');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(cx, cy - 6, canvas.width * 0.46, 0, TAU); ctx.fill();
@@ -691,6 +753,7 @@
         facingX: Math.sin(time * 1.4) * 0.7,
         facingY: 0.25,
         moving: true,
+        flashlightOn: true,
         animTime: time * 0.7,
         time,
         scale: canvas.width / 54
@@ -1059,9 +1122,9 @@
         this.drawAltar(ctx, al, st.map.theme, time);
       }
 
-      // 9. Ông Kẹ Demon Hunt Tether Beams (when Warden has Hunt Aura active!)
-      const warden = st.players[st.wardenSlot];
-      if (warden && warden.huntAuraTimer > 0 && (warden.floor || 0) === fl) {
+      // 9. Ông Kẹ Demon Hunt Tether Beams (Multi-Boss aware!)
+      for (const warden of st.players) {
+        if (!warden.isWarden || warden.huntAuraTimer <= 0 || (warden.floor || 0) !== fl) continue;
         ctx.save();
         for (const r of st.players) {
           if (r.isWarden || r.status !== 'alive' || (r.floor || 0) !== fl || r.inCloset >= 0) continue;
@@ -1168,9 +1231,9 @@
       // 18. FOG OF WAR + FLASHLIGHT CONE + LIGHTNING REVEAL
       this.drawFogOfWar(ctx, st, viewer, viewLeft, viewTop, time, fl, curLanterns);
 
-      // 19. Closet Peek Slats Overlay (when self is hiding inside a wooden closet!)
+      // 19. Map-Specific Hiding Spot Peek Overlay
       if (viewer && viewer.inCloset >= 0) {
-        this.drawClosetPeekOverlay(ctx, VW, VH, viewer, time);
+        this.drawClosetPeekOverlay(ctx, VW, VH, viewer, st, time);
       }
 
       // 20. THROUGH-FOG X-RAY INDICATORS (Noise Pings, Captured/Downed SOS, Revealed Auras, Sense, Callouts)
@@ -1266,11 +1329,31 @@
       // 22. Terrifying Horror Presence Screen FX (Heartbeat Blood Vignette + VHS Glitch + Phantom Eyes + Jumpscare)
       this.drawHorrorScreenFx(ctx, st, viewer, time);
 
-      // 23. Floor Transition Flash + Top-Left Floor & Weather Badge
+      // 23. Floor Transition Flash + Mid-Match Map Shift Flash & Warning Banner + Top-Left Floor Badge
       if (viewer && viewer.floorFlash > 0) {
         ctx.save();
         ctx.fillStyle = `rgba(255, 240, 200, ${(viewer.floorFlash * 0.45).toFixed(3)})`;
         ctx.fillRect(0, 0, VW, VH);
+        ctx.restore();
+      }
+      if (st.mapShiftFlash > 0.02) {
+        ctx.save();
+        ctx.fillStyle = `rgba(142, 36, 170, ${(st.mapShiftFlash * 0.62).toFixed(3)})`;
+        ctx.fillRect(0, 0, VW, VH);
+        ctx.restore();
+      }
+      if (st.shiftWarnTimer > 0 && st.phase === 'ritual' && !st.endgame) {
+        ctx.save();
+        const bw = 420, bh = 36, bx = (VW - bw) / 2, by = 14;
+        const pulse = 0.8 + Math.sin(time * 12) * 0.2;
+        ctx.fillStyle = `rgba(54, 14, 72, ${(0.88 * pulse).toFixed(2)})`;
+        ctx.strokeStyle = '#e040fb';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 11); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f3e5f5';
+        ctx.font = '800 13.5px "Baloo 2", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(`🌀 NỬA TRẬN — KHÔNG GIAN ĐỔI BẢN ĐỒ SAU ${Math.ceil(st.shiftWarnTimer)}s!`, VW / 2, by + bh / 2 + 0.5);
         ctx.restore();
       }
       this.drawFloorBadge(ctx, st, fl);
@@ -1281,9 +1364,14 @@
       // 25. Bottom Action & Inventory HUD Bar
       this.drawBottomActionBar(ctx, engine, st, self, viewer);
 
-      // 26. Home Sweet Home 3-Ring Green Zone Skill Check Overlay
+      // 26. Home Sweet Home 3-Ring Green Zone Skill Check Overlay (Chests & Altars)
       if (engine.skillCheck && (engine.skillCheck.active || engine.skillCheck.resultTimer > 0)) {
         this.drawSkillCheckUI(ctx, engine, st, time);
+      }
+
+      // 26B. Exit Gate Connect-the-Dots Minigame Overlay (Progressive 3 Stages!)
+      if (engine.gatePuzzle && engine.gatePuzzle.active) {
+        this.drawGatePuzzleUI(ctx, engine, st, time);
       }
 
       // 27. Role Reveal Overlay
@@ -1336,45 +1424,198 @@
       const cx = cl.x * TILE, cy = cl.y * TILE;
       const isMeInside = viewer && viewer.inCloset === cl.id;
       const occupied = cl.occupant >= 0;
+      const style = cl.style || 'wardrobe';
+      const hiStroke = isMeInside ? '#80deea' : null;
 
       ctx.save();
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.beginPath(); ctx.ellipse(cx, cy + 16, 17, 6, 0, 0, TAU); ctx.fill();
 
-      // Antique Carved Wooden Wardrobe
-      ctx.fillStyle = '#4a2c20';
-      ctx.strokeStyle = isMeInside ? '#80deea' : '#8d6e63';
-      ctx.lineWidth = isMeInside ? 2.4 : 1.8;
-      ctx.beginPath(); ctx.roundRect(cx - 14, cy - 19, 28, 34, 4); ctx.fill(); ctx.stroke();
-
-      // Double doors center seam & slats
-      ctx.strokeStyle = '#26140d';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - 18); ctx.lineTo(cx, cy + 14);
-      ctx.stroke();
-
-      for (let sy = cy - 13; sy <= cy + 8; sy += 5) {
-        ctx.strokeStyle = 'rgba(20, 10, 6, 0.72)';
-        ctx.lineWidth = 1.4;
+      if (style === 'locker') {
+        // Steel School / Factory / Station Locker
+        ctx.fillStyle = '#455a64';
+        ctx.strokeStyle = hiStroke || '#90a4ae';
+        ctx.lineWidth = isMeInside ? 2.4 : 1.8;
+        ctx.beginPath(); ctx.roundRect(cx - 14, cy - 20, 28, 36, 3); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#263238';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(cx, cy - 19); ctx.lineTo(cx, cy + 15); ctx.stroke();
+        for (let sy = cy - 15; sy <= cy - 9; sy += 3) {
+          ctx.fillStyle = '#1c252b';
+          ctx.fillRect(cx - 11, sy, 8, 1.5);
+          ctx.fillRect(cx + 3, sy, 8, 1.5);
+        }
+        ctx.fillStyle = '#cfd8dc';
+        ctx.fillRect(cx - 3.5, cy - 2, 2, 6);
+        ctx.fillRect(cx + 1.5, cy - 2, 2, 6);
+      } else if (style === 'toilet') {
+        // Tiled Bathroom / Restroom Stall
+        ctx.fillStyle = '#cfd8dc';
+        ctx.strokeStyle = hiStroke || '#78909c';
+        ctx.lineWidth = isMeInside ? 2.4 : 1.8;
+        ctx.beginPath(); ctx.roundRect(cx - 15, cy - 19, 30, 34, 3); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#546e7a';
+        ctx.fillRect(cx - 12, cy - 16, 24, 28);
+        ctx.strokeStyle = '#eceff1';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(cx - 10, cy - 14, 20, 24);
+        ctx.fillStyle = occupied ? '#ef5350' : '#69f0ae';
+        ctx.beginPath(); ctx.arc(cx + 6, cy - 1, 2.3, 0, TAU); ctx.fill();
+      } else if (style === 'curtain' || style === 'shrine_drape') {
+        // Hospital Privacy Bed Curtain / Velvet Theater Drape / Gold Shrine Drape
+        const isShrine = style === 'shrine_drape';
+        const isHospital = st.map.theme && st.map.theme.arch === 'benh_vien';
+        ctx.fillStyle = isShrine ? '#8e1922' : (isHospital ? '#4db6ac' : '#7b1fa2');
+        ctx.strokeStyle = hiStroke || (isShrine ? '#ffd54f' : (isHospital ? '#b2dfdb' : '#f48fb1'));
+        ctx.lineWidth = isMeInside ? 2.4 : 1.8;
+        ctx.beginPath(); ctx.roundRect(cx - 15, cy - 18, 30, 33, 4); ctx.fill(); ctx.stroke();
+        // Top curtain rod
+        ctx.fillStyle = '#cfd8dc';
+        ctx.fillRect(cx - 17, cy - 20, 34, 3.5);
+        // Vertical pleated fabric folds
+        ctx.strokeStyle = 'rgba(0,0,0,0.34)';
+        ctx.lineWidth = 1.6;
+        for (let fx = cx - 10; fx <= cx + 10; fx += 5) {
+          ctx.beginPath();
+          ctx.moveTo(fx, cy - 16);
+          ctx.quadraticCurveTo(fx + Math.sin(time * 2.5 + fx) * 1.4, cy, fx, cy + 14);
+          ctx.stroke();
+        }
+        if (isShrine) {
+          ctx.fillStyle = '#ffd54f';
+          ctx.fillRect(cx - 15, cy + 11, 30, 3);
+        }
+      } else if (style === 'medcabinet') {
+        // White & Teal Hospital Medical Cabinet with Red Cross
+        ctx.fillStyle = '#dce7eb';
+        ctx.strokeStyle = hiStroke || '#4db6ac';
+        ctx.lineWidth = isMeInside ? 2.4 : 1.8;
+        ctx.beginPath(); ctx.roundRect(cx - 14, cy - 19, 28, 34, 4); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#263238';
+        ctx.fillRect(cx - 11, cy - 15, 22, 13);
+        ctx.fillStyle = '#e53935';
+        ctx.fillRect(cx - 2, cy - 13, 4, 9);
+        ctx.fillRect(cx - 4.5, cy - 10.5, 9, 4);
+        ctx.fillStyle = '#78909c';
+        ctx.fillRect(cx - 10, cy + 3, 20, 2);
+        ctx.fillRect(cx - 10, cy + 9, 20, 2);
+      } else if (style === 'coffin') {
+        // Cemetery Wooden Hexagonal Coffin
+        ctx.fillStyle = '#3e2218';
+        ctx.strokeStyle = hiStroke || '#a1887f';
+        ctx.lineWidth = isMeInside ? 2.4 : 1.8;
         ctx.beginPath();
-        ctx.moveTo(cx - 11, sy); ctx.lineTo(cx - 3, sy);
-        ctx.moveTo(cx + 3, sy); ctx.lineTo(cx + 11, sy);
+        ctx.moveTo(cx - 8, cy - 20);
+        ctx.lineTo(cx + 8, cy - 20);
+        ctx.lineTo(cx + 14, cy - 8);
+        ctx.lineTo(cx + 10, cy + 16);
+        ctx.lineTo(cx - 10, cy + 16);
+        ctx.lineTo(cx - 14, cy - 8);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#ffd54f';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 12); ctx.lineTo(cx, cy + 5);
+        ctx.moveTo(cx - 5, cy - 7); ctx.lineTo(cx + 5, cy - 7);
         ctx.stroke();
+      } else if (style === 'stone_niche') {
+        // Arched Mossy Stone Crypt / Citadel Alcove
+        ctx.fillStyle = '#4e555e';
+        ctx.strokeStyle = hiStroke || '#90a4ae';
+        ctx.lineWidth = isMeInside ? 2.4 : 1.8;
+        ctx.beginPath();
+        ctx.arc(cx, cy - 6, 14, Math.PI, TAU);
+        ctx.lineTo(cx + 14, cy + 15);
+        ctx.lineTo(cx - 14, cy + 15);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#181c22';
+        ctx.beginPath();
+        ctx.arc(cx, cy - 5, 9, Math.PI, TAU);
+        ctx.lineTo(cx + 9, cy + 14);
+        ctx.lineTo(cx - 9, cy + 14);
+        ctx.closePath();
+        ctx.fill();
+      } else if (style === 'crate') {
+        // Heavy Industrial / Armory / Theater Wooden-Iron Crate
+        ctx.fillStyle = '#6d4c41';
+        ctx.strokeStyle = hiStroke || '#bcaaa4';
+        ctx.lineWidth = isMeInside ? 2.4 : 1.8;
+        ctx.beginPath(); ctx.roundRect(cx - 15, cy - 15, 30, 30, 3); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#3e2723';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - 14, cy - 14); ctx.lineTo(cx + 14, cy + 14);
+        ctx.moveTo(cx + 14, cy - 14); ctx.lineTo(cx - 14, cy + 14);
+        ctx.stroke();
+        ctx.strokeStyle = '#8d6e63';
+        ctx.strokeRect(cx - 11, cy - 11, 22, 22);
+      } else if (style === 'hollowtree') {
+        // Sacred Forest Ancient Hollow Tree Trunk
+        ctx.fillStyle = '#4e342e';
+        ctx.strokeStyle = hiStroke || '#8d6e63';
+        ctx.lineWidth = isMeInside ? 2.4 : 1.8;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 16, 18, 0, 0, TAU);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#17100c';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 2, 7.5, 11, 0, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#2e7d32';
+        ctx.beginPath();
+        ctx.arc(cx - 9, cy - 14, 7, 0, TAU);
+        ctx.arc(cx + 8, cy - 15, 6.5, 0, TAU);
+        ctx.fill();
+      } else if (style === 'tent') {
+        // Forest Hunter Canvas A-Frame Tent
+        ctx.fillStyle = '#556b2f';
+        ctx.strokeStyle = hiStroke || '#c5e1a5';
+        ctx.lineWidth = isMeInside ? 2.4 : 1.8;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 20);
+        ctx.lineTo(cx + 17, cy + 14);
+        ctx.lineTo(cx - 17, cy + 14);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#182112';
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 4);
+        ctx.lineTo(cx + 7, cy + 14);
+        ctx.lineTo(cx - 7, cy + 14);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Antique Carved Wooden Wardrobe (Default)
+        ctx.fillStyle = '#4a2c20';
+        ctx.strokeStyle = hiStroke || '#8d6e63';
+        ctx.lineWidth = isMeInside ? 2.4 : 1.8;
+        ctx.beginPath(); ctx.roundRect(cx - 14, cy - 19, 28, 34, 4); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#26140d';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(cx, cy - 18); ctx.lineTo(cx, cy + 14); ctx.stroke();
+        for (let sy = cy - 13; sy <= cy + 8; sy += 5) {
+          ctx.strokeStyle = 'rgba(20, 10, 6, 0.72)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(cx - 11, sy); ctx.lineTo(cx - 3, sy);
+          ctx.moveTo(cx + 3, sy); ctx.lineTo(cx + 11, sy);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#ffd54f';
+        ctx.beginPath();
+        ctx.arc(cx - 2.5, cy, 1.8, 0, TAU);
+        ctx.arc(cx + 2.5, cy, 1.8, 0, TAU);
+        ctx.fill();
       }
-      // Brass knobs
-      ctx.fillStyle = '#ffd54f';
-      ctx.beginPath();
-      ctx.arc(cx - 2.5, cy, 1.8, 0, TAU);
-      ctx.arc(cx + 2.5, cy, 1.8, 0, TAU);
-      ctx.fill();
 
       // Peeking eyes visible to occupant (or allies)
       if (isMeInside || (occupied && viewer && !viewer.isWarden)) {
         ctx.fillStyle = '#80deea';
         ctx.beginPath();
-        ctx.arc(cx - 6, cy - 7, 1.7, 0, TAU);
-        ctx.arc(cx + 6, cy - 7, 1.7, 0, TAU);
+        ctx.arc(cx - 4.5, cy - 5, 1.7, 0, TAU);
+        ctx.arc(cx + 4.5, cy - 5, 1.7, 0, TAU);
         ctx.fill();
       }
       ctx.restore();
@@ -1742,6 +1983,9 @@
       if (inBush && !isSelf && p.isWarden !== viewer.isWarden && p.revealedTimer <= 0) {
         if (dist > C.BUSH_HIDE_DIST) alpha = 0.06;
         else alpha = RN.lerp(0.95, 0.06, RN.clamp((dist - 1.1) / (C.BUSH_HIDE_DIST - 1.1), 0, 1));
+      } else if (viewer.isWarden && !p.isWarden && p.revealedTimer <= 0 && (!p.flashlightOn || p.sneaking) && dist > 4.4) {
+        const stealthFactor = (!p.flashlightOn ? 0.55 : 0.78) * (p.sneaking ? 0.72 : 1.0);
+        alpha = RN.clamp(stealthFactor, 0.24, 0.85);
       }
 
       ctx.save();
@@ -1771,7 +2015,7 @@
           rage: st.endgame || p.huntAuraTimer > 0
         });
       } else {
-        const rDef = D.ROLE_BY_ID[p.roleId] || D.RUNNER_ROLES[0];
+        const visDef = D.appearanceToVisualDef ? D.appearanceToVisualDef(p.appearance, p.index) : (D.ROLE_BY_ID[p.roleId] || D.RUNNER_ROLES[0]);
         if (p.status === 'captured') {
           ctx.save();
           const sealR = 26 + Math.sin(time * 6) * 2.5;
@@ -1783,11 +2027,13 @@
           ctx.setLineDash([]);
           ctx.restore();
         }
-        drawRitualRunnerSprite(ctx, rDef, px, py, {
+        drawRitualRunnerSprite(ctx, visDef, px, py, {
           facingX: p.facingX,
           facingY: p.facingY,
           moving: p.moving,
           sprinting: p.sprinting || p.boostTimer > 0,
+          sneaking: !!p.sneaking,
+          flashlightOn: p.flashlightOn !== false,
           animTime: p.animTime,
           time,
           downed: p.status === 'downed',
@@ -1939,9 +2185,10 @@
       const vx = viewer.x * TILE - viewLeft;
       const vy = viewer.y * TILE - viewTop;
 
-      const roleDef = D.ROLE_BY_ID[viewer.roleId] || D.RUNNER_ROLES[0];
-      let baseVis = viewer.isWarden ? C.VISION_WARDEN : (C.VISION_RUNNER + roleDef.visionBonus);
+      const flashlightActive = viewer.isWarden || (viewer.flashlightOn !== false && !blackout);
+      let baseVis = viewer.isWarden ? C.VISION_WARDEN : C.VISION_RUNNER;
       if (blackout) baseVis *= 0.45;
+      else if (!viewer.isWarden && viewer.flashlightOn === false) baseVis *= 0.54;
       if (viewer.status === 'downed') baseVis *= 0.62;
       if (viewer.inCloset >= 0) baseVis *= 0.78;
       const visPx = baseVis * TILE;
@@ -1953,10 +2200,10 @@
       fctx.fillStyle = aura;
       fctx.beginPath(); fctx.arc(vx, vy, visPx, 0, TAU); fctx.fill();
 
-      // Directional Flashlight / Spirit Vision Cone
-      if (!blackout && viewer.inCloset < 0) {
+      // Directional Flashlight / Spirit Vision Cone (ONLY when Flashlight is ON or viewer is Warden!)
+      if (flashlightActive && viewer.inCloset < 0) {
         const ang = Math.atan2(viewer.facingY, viewer.facingX);
-        const range = (viewer.isWarden ? C.FLASHLIGHT_RANGE * 0.95 : (C.FLASHLIGHT_RANGE + roleDef.visionBonus * 1.1)) * TILE;
+        const range = (viewer.isWarden ? C.FLASHLIGHT_RANGE * 0.95 : C.FLASHLIGHT_RANGE) * TILE;
         const half = C.FLASHLIGHT_HALF_ANGLE;
         const cg = fctx.createRadialGradient(vx, vy, 12, vx, vy, range);
         cg.addColorStop(0, 'rgba(0,0,0,0.98)');
@@ -2030,25 +2277,53 @@
       }
     }
 
-    drawClosetPeekOverlay(ctx, VW, VH, viewer, time) {
+    drawClosetPeekOverlay(ctx, VW, VH, viewer, st, time) {
+      const cl = st && st.map && st.map.closets && st.map.closets[viewer.inCloset];
+      const style = (cl && cl.style) || 'wardrobe';
+      const propName = (cl && cl.name) || 'Chỗ Trốn';
+      const propIcon = (cl && cl.icon) || '🚪';
+
       ctx.save();
-      ctx.fillStyle = 'rgba(14, 8, 5, 0.72)';
-      const slats = 7;
-      const slatH = VH / slats;
-      for (let i = 0; i < slats; i++) {
-        ctx.fillRect(0, i * slatH, VW, slatH * 0.42);
+      if (style === 'curtain' || style === 'shrine_drape' || style === 'tent') {
+        // Vertical draped curtain edges framing the center peep gap!
+        ctx.fillStyle = style === 'shrine_drape' ? 'rgba(65, 10, 14, 0.86)' : (style === 'tent' ? 'rgba(26, 36, 18, 0.86)' : 'rgba(18, 48, 46, 0.82)');
+        ctx.fillRect(0, 0, VW * 0.28, VH);
+        ctx.fillRect(VW * 0.72, 0, VW * 0.28, VH);
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        for (let i = 0; i < 4; i++) {
+          ctx.fillRect(i * (VW * 0.07), 0, 14, VH);
+          ctx.fillRect(VW - (i + 1) * (VW * 0.07), 0, 14, VH);
+        }
+      } else if (style === 'hollowtree' || style === 'stone_niche') {
+        // Irregular organic tunnel vignette framing
+        const g = ctx.createRadialGradient(VW / 2, VH / 2, VH * 0.22, VW / 2, VH / 2, VW * 0.56);
+        g.addColorStop(0, 'rgba(0,0,0,0)');
+        g.addColorStop(0.55, 'rgba(14, 12, 10, 0.76)');
+        g.addColorStop(1, 'rgba(8, 6, 5, 0.96)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, VW, VH);
+      } else {
+        // Horizontal wooden / steel locker / toilet stall slats!
+        ctx.fillStyle = (style === 'locker' || style === 'medcabinet' || style === 'toilet')
+          ? 'rgba(16, 24, 30, 0.76)'
+          : 'rgba(14, 8, 5, 0.72)';
+        const slats = 7;
+        const slatH = VH / slats;
+        for (let i = 0; i < slats; i++) {
+          ctx.fillRect(0, i * slatH, VW, slatH * 0.42);
+        }
+        ctx.fillStyle = 'rgba(10, 12, 16, 0.84)';
+        ctx.fillRect(0, 0, 88, VH);
+        ctx.fillRect(VW - 88, 0, 88, VH);
       }
-      ctx.fillStyle = 'rgba(14, 8, 5, 0.82)';
-      ctx.fillRect(0, 0, 88, VH);
-      ctx.fillRect(VW - 88, 0, 88, VH);
 
       const warn = viewer.closetTimer > 16;
       ctx.font = '800 14px "Baloo 2", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = warn ? '#ff8a80' : '#80deea';
       const msg = warn
-        ? '😮‍💨 Đang ngạt thở trong tủ — sắp phát ra tiếng động!'
-        : '🚪 Đang ẩn thân trong Tủ Gỗ • Bấm [F] hoặc [Space] để bước ra';
+        ? `😮‍💨 Đang ngạt thở trong ${propName} — sắp phát ra tiếng động!`
+        : `${propIcon} Đang ẩn thân trong ${propName} • Bấm [F] hoặc [Space] để bước ra`;
       ctx.fillText(msg, VW / 2, 46 + (warn ? Math.sin(time * 16) * 2 : 0));
       ctx.restore();
     }
@@ -2296,9 +2571,9 @@
       const C = D.CFG;
       const VW = C.VIEW_W, VH = C.VIEW_H;
 
-      const scOpen = engine.skillCheck && engine.skillCheck.active;
+      const scOpen = (engine.skillCheck && engine.skillCheck.active) || (engine.gatePuzzle && engine.gatePuzzle.active);
       if (!scOpen && self && self.interactLabel && (st.phase === 'ritual' || st.phase === 'endgame')) {
-        const pw = 380, ph = 38, px = (VW - pw) / 2, py = VH - 114;
+        const pw = 420, ph = 38, px = (VW - pw) / 2, py = VH - 116;
         ctx.save();
         ctx.fillStyle = 'rgba(16, 18, 30, 0.90)';
         ctx.strokeStyle = '#ffd54f';
@@ -2351,53 +2626,65 @@
 
       if (!self) return;
 
-      const bw = 590, bh = 58, bx = (VW - bw) / 2, by = VH - bh - 10;
+      const bw = 668, bh = 60, bx = (VW - bw) / 2, by = VH - bh - 10;
       ctx.save();
-      ctx.fillStyle = 'rgba(14, 16, 28, 0.88)';
+      ctx.fillStyle = 'rgba(14, 16, 28, 0.90)';
       ctx.strokeStyle = self.isWarden ? 'rgba(255, 82, 82, 0.65)' : 'rgba(128, 222, 234, 0.55)';
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 14); ctx.fill(); ctx.stroke();
 
-      ctx.font = '800 12px "Baloo 2", sans-serif';
+      ctx.font = '800 11.5px "Baloo 2", sans-serif';
       ctx.fillStyle = '#ff8a80';
       ctx.textAlign = 'left';
-      ctx.fillText(`❤️ HP ${Math.ceil(self.hp)}/${self.maxHp}`, bx + 14, by + 20);
+      const statusTag = self.isWarden
+        ? `🔥 Cấp ${st.completedAltars || 0}/5 • 🩸 Hút Máu`
+        : (self.sprinting ? '⚡ Chạy [Ctrl]' : (self.sneaking ? '🤫 Nhẹ [Shift]' : '🚶 Đi bộ'));
+      ctx.fillText(`❤️ ${Math.ceil(self.hp)}/${self.maxHp} • ${statusTag}`, bx + 12, by + 18);
       ctx.fillStyle = 'rgba(255,255,255,0.14)';
-      ctx.beginPath(); ctx.roundRect(bx + 14, by + 25, 130, 8, 4); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(bx + 12, by + 24, 152, 8, 4); ctx.fill();
       ctx.fillStyle = self.isWarden ? '#ff5252' : '#69f0ae';
-      ctx.beginPath(); ctx.roundRect(bx + 14, by + 25, 130 * RN.clamp(self.hp / self.maxHp, 0, 1), 8, 4); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(bx + 12, by + 24, 152 * RN.clamp(self.hp / self.maxHp, 0, 1), 8, 4); ctx.fill();
 
       ctx.fillStyle = 'rgba(255,255,255,0.14)';
-      ctx.beginPath(); ctx.roundRect(bx + 14, by + 39, 130, 6, 3); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(bx + 12, by + 39, 152, 7, 3.5); ctx.fill();
       ctx.fillStyle = self.fatigued ? '#ff5252' : '#4fc3f7';
-      ctx.beginPath(); ctx.roundRect(bx + 14, by + 39, 130 * RN.clamp(self.stamina / C.STAMINA_MAX, 0, 1), 6, 3); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(bx + 12, by + 39, 152 * RN.clamp(self.stamina / C.STAMINA_MAX, 0, 1), 7, 3.5); ctx.fill();
 
-      const drawSlot = (sx, title, sub, ready, accent) => {
+      const drawSlot = (sx, sw, title, sub, ready, accent) => {
         ctx.fillStyle = ready ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.4)';
         ctx.strokeStyle = ready ? accent : 'rgba(255,255,255,0.2)';
         ctx.lineWidth = 1.8;
-        ctx.beginPath(); ctx.roundRect(sx, by + 7, 134, 44, 10); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(sx, by + 7, sw, 46, 10); ctx.fill(); ctx.stroke();
         ctx.fillStyle = ready ? '#ffffff' : '#90a4ae';
-        ctx.font = '800 12px "Baloo 2", sans-serif';
+        ctx.font = '800 11.5px "Baloo 2", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(title, sx + 67, by + 24);
+        ctx.fillText(title, sx + sw / 2, by + 24);
         ctx.fillStyle = ready ? accent : '#78909c';
-        ctx.font = '700 11px "Baloo 2", sans-serif';
-        ctx.fillText(sub, sx + 67, by + 40);
+        ctx.font = '700 10.5px "Baloo 2", sans-serif';
+        ctx.fillText(sub, sx + sw / 2, by + 41);
       };
 
       if (self.isWarden) {
         const wDef = D.WARDEN_BY_ID[self.wardenId] || D.WARDENS[0];
-        drawSlot(bx + 158, `[Space/Click] Đánh`, self.attackCd <= 0.05 ? `Sẵn sàng (${wDef.attackDmg} DMG)` : `${self.attackCd.toFixed(1)}s`, self.attackCd <= 0.05, '#ff5252');
-        drawSlot(bx + 300, `[E] ${wDef.skill1Icon} ${wDef.skill1Name.slice(0, 11)}`, self.skill1Cd <= 0.05 ? 'Sẵn sàng!' : `Hồi ${self.skill1Cd.toFixed(1)}s`, self.skill1Cd <= 0.05, '#ffd54f');
-        drawSlot(bx + 442, `[R] ${wDef.skill2Icon} ${wDef.skill2Name.slice(0, 11)}`, self.skill2Cd <= 0.05 ? 'Sẵn sàng!' : `Hồi ${self.skill2Cd.toFixed(1)}s`, self.skill2Cd <= 0.05, '#ce93d8');
+        const curDmg = wDef.attackDmg + (st.completedAltars || 0) * 3;
+        drawSlot(bx + 174, 156, `[Space/Click] Đánh`, self.attackCd <= 0.05 ? `${curDmg} DMG • Hút máu` : `${self.attackCd.toFixed(1)}s`, self.attackCd <= 0.05, '#ff5252');
+        drawSlot(bx + 338, 156, `[E] ${wDef.skill1Icon} ${wDef.skill1Name.slice(0, 12)}`, self.skill1Cd <= 0.05 ? 'Sẵn sàng!' : `Hồi ${self.skill1Cd.toFixed(1)}s`, self.skill1Cd <= 0.05, '#ffd54f');
+        drawSlot(bx + 502, 156, `[R] ${wDef.skill2Icon} ${wDef.skill2Name.slice(0, 12)}`, self.skill2Cd <= 0.05 ? 'Sẵn sàng!' : `Hồi ${self.skill2Cd.toFixed(1)}s`, self.skill2Cd <= 0.05, '#ce93d8');
       } else {
-        const rDef = D.ROLE_BY_ID[self.roleId] || D.RUNNER_ROLES[0];
         const relicObj = self.relic ? D.RELICS.find(r => r.id === self.relic) : null;
-        const gearObj = self.gear ? D.GEAR_ITEMS[self.gear] : null;
-        drawSlot(bx + 158, `[E] ${rDef.skillIcon} ${rDef.skillName.slice(0, 11)}`, self.skill1Cd <= 0.05 ? 'Sẵn sàng!' : `Hồi ${self.skill1Cd.toFixed(1)}s`, self.skill1Cd <= 0.05, '#4fc3f7');
-        drawSlot(bx + 300, `[Q/Space] Đạo Cụ`, gearObj ? `${gearObj.icon} ${gearObj.name}` : 'Lục rương tìm đồ', !!gearObj, gearObj ? gearObj.color : '#90a4ae');
-        drawSlot(bx + 442, `Lễ Vật Nghi Thức`, relicObj ? `${relicObj.icon} ${relicObj.name}` : 'Chưa có (Lục rương)', !!relicObj, '#ffd54f');
+        const g1 = self.gear ? D.GEAR_ITEMS[self.gear] : null;
+        const g2 = self.gear2 ? D.GEAR_ITEMS[self.gear2] : null;
+        drawSlot(bx + 174, 156, `[E] Vật Phẩm 1`, g1 ? `${g1.icon} ${g1.name}` : 'Lục rương tìm đồ', !!g1, g1 ? g1.color : '#90a4ae');
+        drawSlot(bx + 338, 156, `[Q/Space] Vật Phẩm 2`, g2 ? `${g2.icon} ${g2.name}` : (relicObj ? `${relicObj.icon} ${relicObj.name}` : 'Trống'), !!(g2 || relicObj), g2 ? g2.color : '#ffd54f');
+        const flOn = self.flashlightOn !== false;
+        drawSlot(
+          bx + 502,
+          156,
+          `[T / R-Click] Đèn Pin`,
+          flOn ? (relicObj ? `🔦 BẬT • ${relicObj.icon}` : '🔦 ĐANG BẬT') : '🌑 TẮT (Ẩn Thân)',
+          flOn,
+          flOn ? '#fff59d' : '#80deea'
+        );
       }
 
       ctx.restore();
@@ -2407,15 +2694,19 @@
       const D = RN.RitualData;
       const C = D.CFG;
       const VW = C.VIEW_W, VH = C.VIEW_H;
-      const w = st.players[st.wardenSlot];
-      const wDef = D.WARDEN_BY_ID[w.wardenId] || D.WARDENS[0];
-      const rDef = D.ROLE_BY_ID[self.roleId] || D.RUNNER_ROLES[0];
+      const wardens = st.players.filter(p => p.isWarden);
+      const wMain = wardens[0] || st.players[st.wardenSlot];
+      const wDefSelf = D.WARDEN_BY_ID[self.wardenId] || D.WARDENS[0];
+      const wardenLine = wardens.map(w => {
+        const wd = D.WARDEN_BY_ID[w.wardenId] || D.WARDENS[0];
+        return `${w.name} (${wd.name})`;
+      }).join(' & ');
 
       ctx.save();
       ctx.fillStyle = 'rgba(6, 7, 14, 0.85)';
       ctx.fillRect(0, 0, VW, VH);
 
-      const boxW = 660, boxH = 278, bx = (VW - boxW) / 2, by = (VH - boxH) / 2;
+      const boxW = 690, boxH = 294, bx = (VW - boxW) / 2, by = (VH - boxH) / 2;
       ctx.fillStyle = 'rgba(20, 18, 32, 0.96)';
       ctx.strokeStyle = self.isWarden ? '#ff1744' : '#4fc3f7';
       ctx.lineWidth = 3;
@@ -2424,36 +2715,215 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffd54f';
       ctx.font = '800 16px "Baloo 2", sans-serif';
-      ctx.fillText(`🎲 4v1 2 TẦNG • ${st.map.theme.icon} ${st.map.theme.name.toUpperCase()} (${st.map.theme.weatherBadge})`, VW / 2, by + 36);
+      ctx.fillText(`🎲 ${st.runnerCount || 4}v${st.wardenCount || 1} (2 TẦNG) • ${st.map.theme.icon} ${st.map.theme.name.toUpperCase()} (${st.map.theme.weatherBadge})`, VW / 2, by + 36);
 
       ctx.fillStyle = self.isWarden ? '#ff5252' : '#69f0ae';
-      ctx.font = '800 32px "Baloo 2", sans-serif';
+      ctx.font = '800 31px "Baloo 2", sans-serif';
       ctx.fillText(
-        self.isWarden ? `👻 BẠN LÀ ÁC LINH: ${wDef.name.toUpperCase()}` : `🏃 BẠN LÀ PHE CHẠY: ${rDef.icon} ${rDef.name.toUpperCase()}`,
-        VW / 2, by + 92
+        self.isWarden ? `👻 BẠN LÀ ÁC LINH: ${wDefSelf.name.toUpperCase()}` : `🏃 BẠN LÀ PHE CHẠY (${self.name.toUpperCase()})`,
+        VW / 2, by + 90
       );
 
       ctx.fillStyle = '#e0e6f0';
-      ctx.font = '700 15px "Baloo 2", sans-serif';
+      ctx.font = '700 14.5px "Baloo 2", sans-serif';
       ctx.fillText(
         self.isWarden
-          ? 'Săn lùng 4 Người Chạy trên CẢ 2 TẦNG • [Space] đánh, [E]/[R] chiêu, [F] leo thang / mở tủ / bắt!'
-          : 'Lục rương & làm 5 Tế Đàn (3 ở T1 + 2 ở T2) • [F] leo cầu thang, trốn tủ gỗ, mở rương & nghi thức!',
-        VW / 2, by + 136
+          ? `Đánh hút máu & mạnh dần theo số Nghi Lễ! [Space] đánh • [E]/[R] chiêu • [Ctrl] chạy • [F] thang/kiểm tra chỗ trốn`
+          : `Nhặt vật phẩm Rương Cổ • Làm 5 Tế Đàn • Nối mạch mở Cổng! [Shift] đi nhẹ • [Ctrl] chạy • [T] bật/tắt đèn pin`,
+        VW / 2, by + 134
       );
 
       ctx.fillStyle = '#b0bec5';
-      ctx.font = '600 13.5px "Baloo 2", sans-serif';
-      ctx.fillText(st.map.theme.subtitle || '', VW / 2, by + 164);
+      ctx.font = '600 13px "Baloo 2", sans-serif';
+      ctx.fillText(`🌀 Nửa trận đấu bản đồ sẽ tự động biến đổi sang địa điểm mới! ${st.map.theme.subtitle || ''}`, VW / 2, by + 164);
 
       ctx.fillStyle = '#ffab91';
       ctx.font = '700 15px "Baloo 2", sans-serif';
-      ctx.fillText(`🔥 Ác Linh ván này: ${w.name} (${wDef.name})`, VW / 2, by + 196);
+      ctx.fillText(`🔥 Phe Đuổi ván này: ${wardenLine || (wMain && wMain.name) || 'Ác Linh'}`, VW / 2, by + 200);
 
       const sec = Math.max(1, Math.ceil(st.revealTimer));
       ctx.fillStyle = '#ffd54f';
       ctx.font = '800 28px "Baloo 2", sans-serif';
-      ctx.fillText(`Bắt đầu sau ${sec}...`, VW / 2, by + 244);
+      ctx.fillText(`Bắt đầu sau ${sec}...`, VW / 2, by + 254);
+
+      ctx.restore();
+    }
+
+    // ==================== CONNECT-THE-DOTS EXIT GATE PUZZLE UI ====================
+    drawGatePuzzleUI(ctx, engine, st, time) {
+      const gp = engine.gatePuzzle;
+      if (!gp || !gp.active) return;
+      const C = RN.RitualData.CFG;
+      const VW = C.VIEW_W, VH = C.VIEW_H;
+      const totalStages = C.GATE_PUZZLE_STAGES || 3;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(5, 7, 14, 0.72)';
+      ctx.fillRect(0, 0, VW, VH);
+
+      const modalW = 470, modalH = 528;
+      const mx = Math.round((VW - modalW) / 2);
+      const my = Math.round((VH - modalH) / 2 - 14);
+
+      // Modal Card
+      ctx.fillStyle = 'rgba(18, 22, 34, 0.97)';
+      ctx.strokeStyle = '#69f0ae';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.roundRect(mx, my, modalW, modalH, 20); ctx.fill(); ctx.stroke();
+
+      // Header Title
+      const stageNames = ['Dễ', 'Trung Bình', 'Khó'];
+      let donePairs = 0;
+      for (let i = 0; i < gp.pairs.length; i++) {
+        if (engine.isGatePairComplete(gp, i)) donePairs++;
+      }
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#69f0ae';
+      ctx.font = '800 17px "Baloo 2", sans-serif';
+      ctx.fillText(`🔌 NỐI MẠCH CỔNG THOÁT • VÒNG ${gp.stage + 1}/${totalStages}`, mx + 20, my + 32);
+
+      ctx.fillStyle = '#b0bec5';
+      ctx.font = '700 13px "Baloo 2", sans-serif';
+      ctx.fillText(`Lưới ${gp.size}×${gp.size} (${stageNames[gp.stage] || 'Khó'}) • Đã nối: ${donePairs}/${gp.pairs.length} cặp màu`, mx + 20, my + 54);
+
+      // Stage step pills
+      for (let s = 0; s < totalStages; s++) {
+        const px = mx + modalW - 92 + s * 24;
+        const py = my + 24;
+        ctx.fillStyle = s < gp.stage ? '#69f0ae' : (s === gp.stage ? '#ffd54f' : 'rgba(255,255,255,0.16)');
+        ctx.beginPath(); ctx.arc(px, py, 7, 0, TAU); ctx.fill();
+      }
+
+      // Square Board Area
+      const boardSize = 360;
+      const bx = Math.round(mx + (modalW - boardSize) / 2);
+      const by = my + 72;
+      gp.boardRect = { x: bx, y: by, w: boardSize, h: boardSize };
+      const cell = boardSize / gp.size;
+
+      // Board background (clean bright slate contrast so colored pipes & dots pop!)
+      ctx.fillStyle = '#f5f6fa';
+      ctx.strokeStyle = '#cfd8dc';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(bx, by, boardSize, boardSize, 12); ctx.fill(); ctx.stroke();
+
+      // Soft tinted cell fills along drawn paths
+      for (let idx = 0; idx < gp.paths.length; idx++) {
+        const path = gp.paths[idx];
+        const col = gp.pairs[idx].color;
+        ctx.fillStyle = col + '2b';
+        for (const [cx, cy] of path) {
+          ctx.fillRect(bx + cx * cell + 1, by + cy * cell + 1, cell - 2, cell - 2);
+        }
+      }
+
+      // Crisp grid lines
+      ctx.strokeStyle = 'rgba(120, 134, 156, 0.35)';
+      ctx.lineWidth = 1.4;
+      for (let i = 1; i < gp.size; i++) {
+        ctx.beginPath();
+        ctx.moveTo(bx + i * cell, by); ctx.lineTo(bx + i * cell, by + boardSize);
+        ctx.moveTo(bx, by + i * cell); ctx.lineTo(bx + boardSize, by + i * cell);
+        ctx.stroke();
+      }
+
+      // Draw Connecting Pipes (rounded thick smooth lines!)
+      for (let idx = 0; idx < gp.paths.length; idx++) {
+        const path = gp.paths[idx];
+        if (!path || path.length < 2) continue;
+        const col = gp.pairs[idx].color;
+        ctx.save();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = Math.max(14, cell * 0.32);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        for (let k = 0; k < path.length; k++) {
+          const px = bx + (path[k][0] + 0.5) * cell;
+          const py = by + (path[k][1] + 0.5) * cell;
+          if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // Active dragging head halo (just like Flow Free!)
+        if (gp.activePair === idx) {
+          const tail = path[path.length - 1];
+          const tx = bx + (tail[0] + 0.5) * cell;
+          const ty = by + (tail[1] + 0.5) * cell;
+          ctx.fillStyle = col + '44';
+          ctx.beginPath(); ctx.arc(tx, ty, cell * 0.48 + Math.sin(time * 10) * 3, 0, TAU); ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Draw Endpoint Dots
+      for (let idx = 0; idx < gp.pairs.length; idx++) {
+        const pr = gp.pairs[idx];
+        const done = engine.isGatePairComplete(gp, idx);
+        const dotR = Math.max(13, cell * 0.33);
+        [pr.a, pr.b].forEach(([cx, cy]) => {
+          const dx = bx + (cx + 0.5) * cell;
+          const dy = by + (cy + 0.5) * cell;
+          ctx.save();
+          if (done) {
+            ctx.shadowColor = pr.color;
+            ctx.shadowBlur = 12;
+          }
+          ctx.fillStyle = pr.color;
+          ctx.beginPath(); ctx.arc(dx, dy, dotR, 0, TAU); ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = done ? '#ffffff' : 'rgba(255,255,255,0.55)';
+          ctx.lineWidth = done ? 2.6 : 1.5;
+          ctx.stroke();
+          // Subtle glossy highlight on dot
+          ctx.fillStyle = 'rgba(255,255,255,0.28)';
+          ctx.beginPath(); ctx.arc(dx - dotR * 0.28, dy - dotR * 0.28, dotR * 0.28, 0, TAU); ctx.fill();
+          ctx.restore();
+        });
+      }
+
+      // Action Buttons Row (Reset & Close)
+      const btnY = by + boardSize + 18;
+      const btnH = 38;
+      const resetRect = { x: bx, y: btnY, w: 168, h: btnH };
+      const closeRect = { x: bx + boardSize - 168, y: btnY, w: 168, h: btnH };
+      gp.resetBtnRect = resetRect;
+      gp.closeBtnRect = closeRect;
+
+      const drawBtn = (r, text, bg, stroke, fg) => {
+        ctx.fillStyle = bg;
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 10); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = fg;
+        ctx.font = '800 13.5px "Baloo 2", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(text, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
+      };
+      drawBtn(resetRect, '🔄 Xếp Lại Mạch', 'rgba(255, 213, 79, 0.14)', '#ffd54f', '#ffe082');
+      drawBtn(closeRect, '✕ Đóng [Esc]', 'rgba(255, 82, 82, 0.14)', '#ff5252', '#ff8a80');
+
+      // Footer Hint
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#cfd8dc';
+      ctx.font = '700 12px "Baloo 2", sans-serif';
+      ctx.fillText('Kéo chuột / chạm nối các chấm cùng màu không cắt nhau • WASD để bỏ chạy ngay!', mx + modalW / 2, btnY + btnH + 20);
+
+      // Stage Clear Banner
+      if (gp.solvedBannerTimer > 0 && gp.solvedText) {
+        ctx.save();
+        ctx.globalAlpha = RN.clamp(gp.solvedBannerTimer, 0, 1);
+        ctx.fillStyle = 'rgba(20, 62, 38, 0.94)';
+        ctx.strokeStyle = '#69f0ae';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(bx + 16, by + boardSize / 2 - 24, boardSize - 32, 48, 12); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#a7ffeb';
+        ctx.font = '800 15px "Baloo 2", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(gp.solvedText, bx + boardSize / 2, by + boardSize / 2);
+        ctx.restore();
+      }
 
       ctx.restore();
     }

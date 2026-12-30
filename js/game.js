@@ -24,8 +24,11 @@
         p2Char: 'bong',
         ritualRole: 'phap_su',
         ritualWarden: 'co_hon',
+        ritualAppearance: this.loadSavedAppearance(),
         ritualMap: 'random',
-        ritualSide: 'random'
+        ritualSide: 'random',
+        ritualWardens: 1,
+        ritualRunners: 4
       };
 
       this.remoteInfo = { name: 'Bạn Chơi', charId: 'bong', connected: false };
@@ -43,9 +46,10 @@
       this.hudAccum = 0;
 
       this.keys = {};
-      this.touch = [{ u: 0, d: 0, l: 0, r: 0, sprint: 0, skill: 0, interact: 0, sub: 0 }];
+      this.touch = [{ u: 0, d: 0, l: 0, r: 0, sprint: 0, sneak: 0, skill: 0, interact: 0, sub: 0 }];
       this.skillQueued = [false, false];
       this.ritualQueue = { attack: false, skill1: false, skill2: false, useItem: false };
+      this.ritualPreviewCanvas = null;
 
       this.canvas = $('game-canvas');
       this.ctx = this.canvas.getContext('2d');
@@ -77,6 +81,23 @@
       }, 65);
 
       requestAnimationFrame((t) => this.loop(t));
+    }
+
+    loadSavedAppearance() {
+      const D = RN.RitualData;
+      try {
+        const raw = global.localStorage && global.localStorage.getItem('rn_runner_look');
+        if (raw) return D.normalizeAppearance(raw, 0);
+      } catch (_) {}
+      return D.makeAppearancePreset(0);
+    }
+
+    saveAppearance() {
+      try {
+        if (global.localStorage) {
+          global.localStorage.setItem('rn_runner_look', RN.RitualData.encodeAppearance(this.settings.ritualAppearance));
+        }
+      } catch (_) {}
     }
 
     setupCanvasHiDPI() {
@@ -132,6 +153,30 @@
         $('btn-bgm').classList.toggle('off', !RN.Audio.bgmEnabled);
         RN.Audio.play('click');
       };
+
+      // Music Volume Slider (default 30%, persisted)
+      const volSlider = $('bgm-volume');
+      const volLabel = $('bgm-vol-label');
+      if (volSlider) {
+        const initPct = Math.round((RN.Audio.bgmVolume ?? 0.30) * 100);
+        volSlider.value = String(initPct);
+        if (volLabel) volLabel.textContent = `${initPct}%`;
+        volSlider.oninput = (e) => {
+          const pct = RN.clamp(parseInt(e.target.value, 10) || 0, 0, 100);
+          RN.Audio.setBgmVolume(pct / 100);
+          if (volLabel) volLabel.textContent = `${pct}%`;
+        };
+      }
+
+      // Queue lobby music (sanhcho.mp3) and auto-unlock on first user gesture!
+      if (RN.Audio.playMusic) RN.Audio.playMusic('sanhcho');
+      const unlockAudioOnce = () => {
+        RN.Audio.unlock();
+        global.removeEventListener('pointerdown', unlockAudioOnce);
+        global.removeEventListener('keydown', unlockAudioOnce);
+      };
+      global.addEventListener('pointerdown', unlockAudioOnce);
+      global.addEventListener('keydown', unlockAudioOnce);
       $('btn-help').onclick = () => { RN.Audio.play('click'); $('modal-help').classList.remove('hidden'); };
       $('btn-close-help').onclick = () => { RN.Audio.play('click'); $('modal-help').classList.add('hidden'); };
       $('modal-help').onclick = (e) => { if (e.target === $('modal-help')) $('modal-help').classList.add('hidden'); };
@@ -201,32 +246,103 @@
       this.bindSeg('seg-skills', (val) => { this.settings.skills = val === '1'; this.syncOnlineLobby(); });
       this.bindSeg('seg-bo', (val) => { this.settings.boTarget = parseInt(val, 10); this.syncOnlineLobby(); });
       this.bindSeg('seg-ritual-side', (val) => { this.settings.ritualSide = val; });
+      this.bindSeg('seg-ritual-wardens', (val) => {
+        const wc = RN.clamp(parseInt(val, 10) || 1, 1, 2);
+        this.settings.ritualWardens = wc;
+        if (this.settings.ritualRunners + wc > 5) {
+          this.settings.ritualRunners = Math.max(1, 5 - wc);
+        }
+        this.refreshRitualCountsUI();
+        this.refreshLobbyUI();
+        this.syncOnlineLobby();
+      });
+      this.bindSeg('seg-ritual-runners', (val) => {
+        const rc = RN.clamp(parseInt(val, 10) || 4, 1, 4);
+        this.settings.ritualRunners = rc;
+        if (this.settings.ritualWardens + rc > 5) {
+          this.settings.ritualWardens = Math.max(1, 5 - rc);
+        }
+        this.refreshRitualCountsUI();
+        this.refreshLobbyUI();
+        this.syncOnlineLobby();
+      });
 
-      // Canvas click action in 4v1 Ritual mode (hit Skill Check if active, else aim & attack / use gear!)
+      // Prevent browser right-click menu on canvas during Ritual mode (Right-Click toggles Flashlight!)
+      this.canvas.addEventListener('contextmenu', (e) => {
+        if (this.inGame && this.isRitualActive()) e.preventDefault();
+      });
+
+      const canvasToViewXY = (e) => {
+        const rect = this.canvas.getBoundingClientRect();
+        return {
+          sx: ((e.clientX - rect.left) / rect.width) * RN.RitualData.CFG.VIEW_W,
+          sy: ((e.clientY - rect.top) / rect.height) * RN.RitualData.CFG.VIEW_H
+        };
+      };
+
+      // Canvas pointer events in Ritual mode (Connect-the-Dots Gate Puzzle, Skill Check, Right-Click Flashlight, Aim & Attack/Gear!)
       this.canvas.addEventListener('pointerdown', (e) => {
         if (!this.inGame || !this.isRitualActive()) return;
         const st = this.ritualEngine.state;
         if (!st || (st.phase !== 'ritual' && st.phase !== 'endgame')) return;
-        if (this.ritualEngine.skillCheck.active) {
-          this.ritualEngine.attemptSkillCheckHit(
-            this.playType === 'online' && this.netRole === 'host',
-            this.playType === 'online' && this.netRole === 'client'
-          );
+        const isHost = this.playType === 'online' && this.netRole === 'host';
+        const isClient = this.playType === 'online' && this.netRole === 'client';
+        const me = st.players[st.mySlot];
+
+        // 1. Connect-the-Dots Gate Minigame interactive drag!
+        if (this.ritualEngine.gatePuzzle && this.ritualEngine.gatePuzzle.active) {
+          e.preventDefault();
+          const { sx, sy } = canvasToViewXY(e);
+          this.ritualEngine.handleGatePuzzlePointer('down', sx, sy, isHost, isClient);
           return;
         }
-        const me = st.players[st.mySlot];
+
+        // 2. Right-Click toggles Runner Flashlight!
+        if (e.button === 2 && me && !me.isWarden && me.status === 'alive') {
+          e.preventDefault();
+          this.ritualEngine.toggleFlashlight(me, isHost, isClient);
+          return;
+        }
+
+        // 3. 3-Ring Green Zone Skill Check hit!
+        if (this.ritualEngine.skillCheck.active) {
+          this.ritualEngine.attemptSkillCheckHit(isHost, isClient);
+          return;
+        }
+
         if (!me || me.status !== 'alive' || me.inCloset >= 0) return;
-        const rect = this.canvas.getBoundingClientRect();
-        const sx = ((e.clientX - rect.left) / rect.width) * RN.RitualData.CFG.VIEW_W;
-        const sy = ((e.clientY - rect.top) / rect.height) * RN.RitualData.CFG.VIEW_H;
+        const { sx, sy } = canvasToViewXY(e);
         const worldX = (st.camX - RN.RitualData.CFG.VIEW_W / 2 + sx) / RN.RitualData.CFG.TILE;
         const worldY = (st.camY - RN.RitualData.CFG.VIEW_H / 2 + sy) / RN.RitualData.CFG.TILE;
         const dx = worldX - me.x, dy = worldY - me.y;
         const l = Math.hypot(dx, dy);
         if (l > 0.1) { me.facingX = dx / l; me.facingY = dy / l; }
         if (me.isWarden) this.ritualQueue.attack = true;
-        else if (me.gear) this.ritualQueue.useItem = true;
+        else if (me.gear || me.gear2) this.ritualQueue.skill1 = true;
       });
+
+      this.canvas.addEventListener('pointermove', (e) => {
+        if (!this.inGame || !this.isRitualActive()) return;
+        const gp = this.ritualEngine.gatePuzzle;
+        if (!gp || !gp.active || gp.activePair < 0) return;
+        e.preventDefault();
+        const { sx, sy } = canvasToViewXY(e);
+        const isHost = this.playType === 'online' && this.netRole === 'host';
+        const isClient = this.playType === 'online' && this.netRole === 'client';
+        this.ritualEngine.handleGatePuzzlePointer('move', sx, sy, isHost, isClient);
+      });
+
+      const endGateDrag = (e) => {
+        if (!this.inGame || !this.isRitualActive()) return;
+        const gp = this.ritualEngine.gatePuzzle;
+        if (!gp || !gp.active) return;
+        const { sx, sy } = canvasToViewXY(e);
+        const isHost = this.playType === 'online' && this.netRole === 'host';
+        const isClient = this.playType === 'online' && this.netRole === 'client';
+        this.ritualEngine.handleGatePuzzlePointer('up', sx, sy, isHost, isClient);
+      };
+      global.addEventListener('pointerup', endGateDrag);
+      global.addEventListener('pointercancel', endGateDrag);
 
       // Start button
       $('btn-start-game').onclick = () => {
@@ -240,6 +356,10 @@
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) {
           if (this.inGame) e.preventDefault();
         }
+        // Prevent browser shortcuts when holding Ctrl to sprint in-game
+        if (this.inGame && (e.ctrlKey || e.metaKey) && ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyE', 'KeyR', 'KeyT'].includes(e.code)) {
+          e.preventDefault();
+        }
         if (!this.inGame) return;
         const firstDown = !this.keys[e.code];
         this.keys[e.code] = true;
@@ -251,16 +371,25 @@
               const me = rst.players[rst.mySlot];
               const isHost = this.playType === 'online' && this.netRole === 'host';
               const isClient = this.playType === 'online' && this.netRole === 'client';
+              const gpActive = !!(this.ritualEngine.gatePuzzle && this.ritualEngine.gatePuzzle.active);
 
               if (e.code === 'Escape') {
-                if (this.ritualEngine.skillCheck.active) this.ritualEngine.cancelSkillCheck();
+                if (gpActive) this.ritualEngine.cancelGatePuzzle();
+                else if (this.ritualEngine.skillCheck.active) this.ritualEngine.cancelSkillCheck();
                 else if (me && !me.isWarden && me.inCloset >= 0) this.ritualEngine.tryQuickTerrainAction(me, isHost, isClient);
+              } else if (e.code === 'KeyT' && me && !me.isWarden && me.status === 'alive') {
+                this.ritualEngine.toggleFlashlight(me, isHost, isClient);
               } else if (e.code === 'KeyF' && me && me.status === 'alive') {
-                if (this.ritualEngine.skillCheck.active) {
+                if (gpActive) {
+                  this.ritualEngine.cancelGatePuzzle();
+                } else if (this.ritualEngine.skillCheck.active) {
                   this.ritualEngine.cancelSkillCheck();
                 } else {
                   this.ritualEngine.tryQuickTerrainAction(me, isHost, isClient);
                 }
+              } else if (gpActive) {
+                // While Connect-the-Dots Gate Puzzle is open, keep Space/E/Q safe from accidental gear use
+                if (e.code === 'KeyR') this.ritualEngine.resetGatePuzzle();
               } else if ((e.code === 'KeyQ' || e.code === 'Space') && this.ritualEngine.skillCheck.active) {
                 this.ritualEngine.attemptSkillCheckHit(isHost, isClient);
               } else if (e.code === 'Space' && me && !me.isWarden && me.inCloset >= 0) {
@@ -354,6 +483,10 @@
             const me = rst ? rst.players[rst.mySlot] : null;
             const isHost = this.playType === 'online' && this.netRole === 'host';
             const isClient = this.playType === 'online' && this.netRole === 'client';
+            if (k === 'light' && me && !me.isWarden && me.status === 'alive') {
+              this.ritualEngine.toggleFlashlight(me, isHost, isClient);
+              return;
+            }
             if ((k === 'interact' || k === 'sub') && this.ritualEngine.skillCheck.active) {
               this.ritualEngine.attemptSkillCheckHit(isHost, isClient);
               return;
@@ -450,32 +583,58 @@
 
     buildRitualCharGrids() {
       const D = RN.RitualData;
-      const rGrid = $('ritual-runner-grid');
+      const A = D.RUNNER_APPEARANCE;
       const wGrid = $('ritual-warden-grid');
-      if (!rGrid || !wGrid) return;
-      rGrid.innerHTML = '';
+      if (!wGrid) return;
       wGrid.innerHTML = '';
       this.ritualPortraits = [];
 
-      D.RUNNER_ROLES.forEach(r => {
-        const card = document.createElement('div');
-        card.className = 'ritual-card';
-        card.dataset.roleId = r.id;
-        card.innerHTML = `
-          <canvas class="char-portrait" width="84" height="84"></canvas>
-          <div class="char-name">${r.icon} ${r.name}</div>
-          <div class="char-skill">${r.roleLabel}</div>
-        `;
-        card.onclick = () => {
+      // Populate Runner Appearance Customizer dropdowns
+      this.ritualPreviewCanvas = $('ritual-runner-preview');
+      const fillSel = (id, items, getVal, getLbl) => {
+        const el = $(id);
+        if (!el) return;
+        el.innerHTML = items.map((it, idx) => `<option value="${getVal(it, idx)}">${getLbl(it, idx)}</option>`).join('');
+      };
+      fillSel('sel-hair-style', A.hairStyles, it => it.id, it => it.name);
+      fillSel('sel-hair-color', A.hairColors, it => it.id, it => it.name);
+      fillSel('sel-hat', A.hats, it => it.id, it => it.name);
+      fillSel('sel-outfit', A.outfits, it => it.id, it => it.name);
+      fillSel('sel-skin', A.skins, (_, i) => String(i), (_, i) => ['Sáng Ấm', 'Trắng Hồng', 'Ngăm Khỏe', 'Sáng Dịu'][i] || `Tông ${i + 1}`);
+
+      const onLookChange = () => {
+        RN.Audio.play('click');
+        const ap = this.settings.ritualAppearance;
+        if ($('sel-hair-style')) ap.hairStyle = $('sel-hair-style').value;
+        if ($('sel-hair-color')) ap.hairColor = $('sel-hair-color').value;
+        if ($('sel-hat')) ap.hat = $('sel-hat').value;
+        if ($('sel-outfit')) ap.outfit = $('sel-outfit').value;
+        if ($('sel-skin')) ap.skinIdx = parseInt($('sel-skin').value, 10) || 0;
+        this.saveAppearance();
+        this.syncOnlineLobby();
+      };
+      ['sel-hair-style', 'sel-hair-color', 'sel-hat', 'sel-outfit', 'sel-skin'].forEach(id => {
+        if ($(id)) $(id).onchange = onLookChange;
+      });
+      if ($('btn-random-look')) {
+        $('btn-random-look').onclick = () => {
           RN.Audio.play('click');
-          this.settings.ritualRole = r.id;
-          this.refreshRitualCharSelection('runner');
+          this.settings.ritualAppearance = {
+            hairStyle: A.hairStyles[Math.floor(Math.random() * A.hairStyles.length)].id,
+            hairColor: A.hairColors[Math.floor(Math.random() * A.hairColors.length)].id,
+            hat: A.hats[Math.floor(Math.random() * A.hats.length)].id,
+            outfit: A.outfits[Math.floor(Math.random() * A.outfits.length)].id,
+            skinIdx: Math.floor(Math.random() * A.skins.length)
+          };
+          this.refreshAppearanceUI();
+          this.saveAppearance();
           this.syncOnlineLobby();
         };
-        rGrid.appendChild(card);
-        this.ritualPortraits.push({ canvas: card.querySelector('canvas'), kind: 'runner', id: r.id });
-      });
+      }
+      this.refreshAppearanceUI();
+      this.refreshRitualCountsUI();
 
+      // Build 3 Boss / Warden cards
       D.WARDENS.forEach(w => {
         const card = document.createElement('div');
         card.className = 'ritual-card warden-card';
@@ -495,7 +654,35 @@
         this.ritualPortraits.push({ canvas: card.querySelector('canvas'), kind: 'warden', id: w.id });
       });
 
-      this.refreshRitualCharSelection('runner');
+      this.refreshRitualCharSelection('warden');
+    }
+
+    refreshAppearanceUI() {
+      const ap = this.settings.ritualAppearance;
+      if (!ap) return;
+      if ($('sel-hair-style')) $('sel-hair-style').value = ap.hairStyle;
+      if ($('sel-hair-color')) $('sel-hair-color').value = ap.hairColor;
+      if ($('sel-hat')) $('sel-hat').value = ap.hat;
+      if ($('sel-outfit')) $('sel-outfit').value = ap.outfit;
+      if ($('sel-skin')) $('sel-skin').value = String(ap.skinIdx || 0);
+    }
+
+    refreshRitualCountsUI() {
+      const wc = RN.clamp(this.settings.ritualWardens || 1, 1, 2);
+      const rc = RN.clamp(this.settings.ritualRunners || 4, 1, Math.min(4, 5 - wc));
+      this.settings.ritualWardens = wc;
+      this.settings.ritualRunners = rc;
+      const wBox = $('seg-ritual-wardens');
+      const rBox = $('seg-ritual-runners');
+      if (wBox) wBox.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', parseInt(b.dataset.val, 10) === wc));
+      if (rBox) rBox.querySelectorAll('.seg-btn').forEach(b => {
+        const v = parseInt(b.dataset.val, 10);
+        b.classList.toggle('active', v === rc);
+        b.disabled = (v + wc > 5);
+        b.style.opacity = b.disabled ? '0.4' : '1';
+      });
+      const badge = $('ritual-count-badge');
+      if (badge) badge.textContent = `${rc} Chạy vs ${wc} Đuổi (${rc + wc}/5)`;
     }
 
     buildRitualMapPicker() {
@@ -574,30 +761,19 @@
       }
     }
 
-    refreshRitualCharSelection(focusKind) {
+    refreshRitualCharSelection() {
       const D = RN.RitualData;
-      document.querySelectorAll('#ritual-runner-grid .ritual-card').forEach(c => {
-        c.classList.toggle('selected', c.dataset.roleId === this.settings.ritualRole);
-      });
       document.querySelectorAll('#ritual-warden-grid .ritual-card').forEach(c => {
         c.classList.toggle('selected', c.dataset.wardenId === this.settings.ritualWarden);
       });
       const detail = $('ritual-char-detail');
       if (!detail) return;
-      if (focusKind === 'warden') {
-        const w = D.WARDEN_BY_ID[this.settings.ritualWarden] || D.WARDENS[0];
-        detail.innerHTML = `
-          <b>${w.icon} ${w.name}</b> — <i>${w.title}</i> (Sát thương: ${w.attackDmg})<br>
-          <b>[E] ${w.skill1Icon} ${w.skill1Name}:</b> ${w.skill1Desc}<br>
-          <b>[R] ${w.skill2Icon} ${w.skill2Name}:</b> ${w.skill2Desc}
-        `;
-      } else {
-        const r = D.ROLE_BY_ID[this.settings.ritualRole] || D.RUNNER_ROLES[0];
-        detail.innerHTML = `
-          <b>${r.icon} ${r.name}</b> — <i>${r.title}</i> (HP: ${r.maxHp})<br>
-          <b>[E] ${r.skillIcon} ${r.skillName}:</b> ${r.skillDesc} <span style="color:#90a4ae">(Hồi: ${r.cooldown}s)</span>
-        `;
-      }
+      const w = D.WARDEN_BY_ID[this.settings.ritualWarden] || D.WARDENS[0];
+      detail.innerHTML = `
+        <b>${w.icon} ${w.name}</b> — <i>${w.title}</i> (Sát thương: ${w.attackDmg} • <b>🩸 Hút máu 45%</b> • <b>🔥 Mạnh dần theo số Nghi Lễ!</b>)<br>
+        <b>[E] ${w.skill1Icon} ${w.skill1Name}:</b> ${w.skill1Desc}<br>
+        <b>[R] ${w.skill2Icon} ${w.skill2Name}:</b> ${w.skill2Desc}
+      `;
     }
 
     refreshCharSelection() {
@@ -643,10 +819,12 @@
       const isSurv = this.settings.mode === 'survival';
 
       // Toggle Classic vs 4v1 Ritual Character Picker on Left Card
+      const rTotal = (this.settings.ritualWardens || 1) + (this.settings.ritualRunners || 4);
+      const rRatio = `${this.settings.ritualRunners || 4}v${this.settings.ritualWardens || 1}`;
       $('classic-char-panel').classList.toggle('hidden', isRitual);
       $('ritual-char-panel').classList.toggle('hidden', !isRitual);
-      $('left-card-heading').textContent = isRitual ? '🕯️ Nhân Vật Đêm Nghi Thức (4v1)' : '🎭 Chọn Nhân Vật Tuổi Thơ';
-      $('left-card-badge').textContent = isRitual ? '4 Vai Trò Chạy • 3 Ác Linh' : '6 nhân vật & tuyệt chiêu';
+      $('left-card-heading').textContent = isRitual ? `🕯️ Ngoại Hình & Ác Linh (${rRatio})` : '🎭 Chọn Nhân Vật Tuổi Thơ';
+      $('left-card-badge').textContent = isRitual ? 'Tùy biến Ngoại Hình • 3 Boss' : '6 nhân vật & tuyệt chiêu';
 
       // Toggle settings visibility
       $('group-pve-opts').classList.toggle('hidden', !isPve && !isRitual);
@@ -674,9 +852,9 @@
         } else if (this.netRole === 'host') {
           startBtn.disabled = false;
           startBtn.textContent = isRitual
-            ? `🕯️ BẮT ĐẦU 4v1 (${totalHumans} Người + ${Math.max(0, 5 - totalHumans)} Bot)!`
+            ? `🕯️ BẮT ĐẦU ${rRatio} (${Math.min(totalHumans, rTotal)} Người + ${Math.max(0, rTotal - totalHumans)} Bot)!`
             : '🔥 BẮT ĐẦU TRẬN ONLINE!';
-          $('right-card-badge').textContent = `Chủ phòng (${totalHumans}/5)`;
+          $('right-card-badge').textContent = `Chủ phòng (${totalHumans}/${rTotal})`;
           $('match-settings').style.opacity = '1';
         } else {
           startBtn.disabled = true;
@@ -685,11 +863,11 @@
           $('match-settings').style.opacity = '0.7';
         }
       } else {
-        $('right-card-heading').textContent = isRitual ? '🕯️ Thiết Lập Đêm Nghi Thức 4v1' : '⚙️ Thiết Lập Trận Đấu';
-        $('right-card-badge').textContent = isRitual ? '5 Người (4v1)' : (isPve ? 'Đấu với Máy' : '2 Người');
+        $('right-card-heading').textContent = isRitual ? `🕯️ Thiết Lập Đêm Nghi Thức ${rRatio}` : '⚙️ Thiết Lập Trận Đấu';
+        $('right-card-badge').textContent = isRitual ? `${rTotal} Người (${rRatio})` : (isPve ? 'Đấu với Máy' : '2 Người');
         $('match-settings').style.opacity = '1';
         startBtn.disabled = false;
-        startBtn.textContent = isRitual ? '🕯️ VÀO ĐÊM NGHI THỨC 4v1!' : '🎮 BẮT ĐẦU ĐUỔI BẮT!';
+        startBtn.textContent = isRitual ? `🕯️ VÀO ĐÊM NGHI THỨC ${rRatio}!` : '🎮 BẮT ĐẦU ĐUỔI BẮT!';
       }
 
       this.refreshCharSelection();
@@ -882,7 +1060,8 @@
         name: this.settings.p1Name,
         charId: this.settings.p1Char,
         roleId: this.settings.ritualRole,
-        wardenId: this.settings.ritualWarden
+        wardenId: this.settings.ritualWarden,
+        appearance: RN.RitualData.encodeAppearance(this.settings.ritualAppearance)
       }];
       for (const peer of this.onlinePeers.values()) {
         list.push(Object.assign({ isHost: false }, peer));
@@ -892,6 +1071,7 @@
 
     syncOnlineLobby() {
       if (!RN.Net.connected) return;
+      const encLook = RN.RitualData.encodeAppearance(this.settings.ritualAppearance);
       if (this.netRole === 'host') {
         this.onlineRoster = this.buildHostRosterList();
         RN.Net.send({
@@ -900,11 +1080,14 @@
           charId: this.settings.p1Char,
           roleId: this.settings.ritualRole,
           wardenId: this.settings.ritualWarden,
+          appearance: encLook,
           mode: this.settings.mode,
           shiftSec: this.settings.shiftSec,
           skills: this.settings.skills,
           boTarget: this.settings.boTarget,
           ritualMap: this.settings.ritualMap,
+          ritualWardens: this.settings.ritualWardens,
+          ritualRunners: this.settings.ritualRunners,
           difficulty: this.settings.difficulty,
           roster: this.onlineRoster
         });
@@ -914,7 +1097,8 @@
           name: this.settings.p1Name,
           charId: this.settings.p1Char,
           roleId: this.settings.ritualRole,
-          wardenId: this.settings.ritualWarden
+          wardenId: this.settings.ritualWarden,
+          appearance: encLook
         });
       }
       this.refreshOnlineRoster();
@@ -933,7 +1117,7 @@
             { isHost: false, name: this.settings.p1Name, charId: this.settings.p1Char, roleId: this.settings.ritualRole }
           ]);
 
-      const maxSlots = isRitual ? 5 : 2;
+      const maxSlots = isRitual ? ((this.settings.ritualWardens || 1) + (this.settings.ritualRunners || 4)) : 2;
       let html = '';
       for (let i = 0; i < maxSlots; i++) {
         const entry = roster[i];
@@ -941,15 +1125,15 @@
           const badge = entry.isHost ? '👑 Chủ phòng' : `⚡ Người ${i + 1}`;
           let subName;
           if (isRitual) {
-            const rDef = RN.RitualData.ROLE_BY_ID[entry.roleId] || RN.RitualData.RUNNER_ROLES[0];
-            subName = `${rDef.icon} ${rDef.roleLabel}`;
+            const wDef = RN.RitualData.WARDEN_BY_ID[entry.wardenId] || RN.RitualData.WARDENS[0];
+            subName = `Sẵn sàng • ${wDef.icon}`;
           } else {
             const cDef = RN.CHAR_BY_ID[entry.charId] || RN.CHARS[0];
             subName = cDef.name;
           }
           html += `<div class="roster-slot ready"><b>${badge}</b><br>${entry.name} (${subName})</div>`;
         } else {
-          html += `<div class="roster-slot bot-fill"><b>🤖 Ô ${i + 1}</b><br>Tự điền Bot 4v1</div>`;
+          html += `<div class="roster-slot bot-fill"><b>🤖 Ô ${i + 1}</b><br>Tự điền Bot</div>`;
         }
       }
       box.innerHTML = html;
@@ -966,7 +1150,8 @@
                 name: msg.name || 'Bạn Chơi',
                 charId: msg.charId || 'bong',
                 roleId: msg.roleId || 'trinh_sat',
-                wardenId: msg.wardenId || 'co_hon'
+                wardenId: msg.wardenId || 'co_hon',
+                appearance: msg.appearance || null
               });
               if (fromId === RN.Net.peerId) {
                 this.remoteInfo.name = msg.name || 'Bạn Chơi';
@@ -983,12 +1168,15 @@
             this.settings.skills = !!msg.skills;
             this.settings.boTarget = msg.boTarget || 2;
             if (msg.ritualMap) this.settings.ritualMap = msg.ritualMap;
+            if (msg.ritualWardens) this.settings.ritualWardens = msg.ritualWardens;
+            if (msg.ritualRunners) this.settings.ritualRunners = msg.ritualRunners;
             if (msg.difficulty) this.settings.difficulty = msg.difficulty;
             $('seg-mode').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === this.settings.mode));
             $('seg-shift').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', parseInt(b.dataset.val, 10) === this.settings.shiftSec));
             $('seg-skills').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', (b.dataset.val === '1') === this.settings.skills));
             $('seg-bo').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', parseInt(b.dataset.val, 10) === this.settings.boTarget));
             this.refreshRitualMapSelection();
+            this.refreshRitualCountsUI();
             $('seg-diff').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === this.settings.difficulty));
           }
           this.refreshOnlineRoster();
@@ -1023,6 +1211,19 @@
         case 'raction':
           if (this.netRole === 'host' && this.isRitualActive()) {
             this.ritualEngine.handleRemoteAction(msg.sl, msg);
+          }
+          break;
+
+        case 'rgateStage':
+          if (this.netRole === 'host' && this.isRitualActive()) {
+            const p = this.ritualEngine.state.players[msg.sl];
+            this.ritualEngine.applyGateStageComplete(p, msg.gateId, msg.stage, true);
+          }
+          break;
+
+        case 'rmapshift':
+          if (this.netRole === 'client' && this.isRitualActive()) {
+            this.ritualEngine.applyClientMapShift(msg);
           }
           break;
 
@@ -1246,7 +1447,14 @@
       const isOnline = this.playType === 'online';
       const humanRoster = isOnline
         ? this.buildHostRosterList()
-        : [{ peerId: null, name: s.p1Name, roleId: s.ritualRole, wardenId: s.ritualWarden, isHost: true }];
+        : [{
+            peerId: null,
+            name: s.p1Name,
+            roleId: s.ritualRole,
+            wardenId: s.ritualWarden,
+            appearance: RN.RitualData.encodeAppearance(s.ritualAppearance),
+            isHost: true
+          }];
 
       this.state = null;
       const payload = this.ritualEngine.startMatch({
@@ -1254,6 +1462,8 @@
         mapChoice: s.ritualMap,
         difficulty: s.difficulty,
         pveSide: isOnline ? 'random' : s.ritualSide,
+        wardenCount: s.ritualWardens || 1,
+        runnerCount: s.ritualRunners || 4,
         humanRoster
       });
 
@@ -1288,9 +1498,18 @@
       $('hud-ritual').classList.toggle('hidden', !isRitual);
       $('btn-touch-interact').classList.toggle('hidden', !isRitual);
       $('btn-touch-sub').classList.toggle('hidden', !isRitual);
+      if ($('btn-touch-light')) $('btn-touch-light').classList.toggle('hidden', !isRitual);
+      if ($('btn-touch-sneak')) $('btn-touch-sneak').classList.toggle('hidden', !isRitual);
+
+      // Switch MP3 background track according to active game mode!
+      if (RN.Audio.playMusic) {
+        if (isRitual) RN.Audio.playMusic('4v1');
+        else if (this.playType === 'pve') RN.Audio.playMusic('pve');
+        else RN.Audio.playMusic('pvp');
+      }
 
       if (isRitual) {
-        $('controls-legend').innerHTML = 'Di chuyển: <b>WASD</b> • Chạy: <b>Shift</b> • <b>[F]</b>: Mở Hòm / Nghi Thức (Vòng Xanh <b>Q/Space</b>), <b>🪜 Leo Cầu Thang 2 Tầng</b> & <b>🚪 Trốn/Mở Tủ</b> • Chiêu: <b>E / R</b>';
+        $('controls-legend').innerHTML = 'Đi bộ: <b>WASD/Mũi tên</b> • Đi nhẹ: <b>Shift</b> • Chạy nhanh: <b>Ctrl (hoặc C/Alt)</b> • Đèn pin: <b>T / Chuột Phải</b> • <b>[F]</b>: Rương / Tế Đàn / Nối Mạch Cổng / Cầu Thang / Trốn • Đồ/Chiêu: <b>E / Q / R</b>';
       } else {
         $('controls-legend').innerHTML = this.playType === 'local'
           ? '<b>Người 1:</b> WASD + LShift (nhanh) + E (chiêu) &nbsp;|&nbsp; <b>Người 2:</b> Mũi tên + RShift/Enter (nhanh) + M (chiêu)'
@@ -1309,6 +1528,7 @@
       $('btn-back-lobby').classList.add('hidden');
       $('btn-touch-toggle').classList.add('hidden');
       if ($('btn-switch-ritual-map')) $('btn-switch-ritual-map').classList.add('hidden');
+      if (RN.Audio.playMusic) RN.Audio.playMusic('sanhcho');
       this.refreshLobbyUI();
     }
 
@@ -1592,11 +1812,14 @@
       if (k.KeyW || k.ArrowUp || this.touch[0].u) dy -= 1;
       if (k.KeyS || k.ArrowDown || this.touch[0].d) dy += 1;
       if (dx && dy) { dx *= 0.7071; dy *= 0.7071; }
-      const sprint = !!(k.ShiftLeft || k.ShiftRight || this.touch[0].sprint);
+      // Hold Shift = Quiet Sneak; Normal = Walk; Hold Ctrl (or C / Alt backup so Ctrl+W never closes browser!) = Sprint!
+      const sneak = !!(k.ShiftLeft || k.ShiftRight || this.touch[0].sneak);
+      const sprint = !!(k.ControlLeft || k.ControlRight || k.AltLeft || k.KeyC || this.touch[0].sprint);
       const interact = !!(k.KeyF || this.touch[0].interact);
       const out = {
         dx,
         dy,
+        sneak,
         sprint,
         interact,
         attack: this.ritualQueue.attack,
@@ -1652,6 +1875,9 @@
         if (!this.inGame) {
           // Animate live character portraits in lobby!
           if (this.settings.mode === 'ritual') {
+            if (this.ritualPreviewCanvas) {
+              RN.RitualRenderer.renderRitualPortrait(this.ritualPreviewCanvas, 'runner', this.settings.ritualAppearance, this.clock);
+            }
             for (const rp of this.ritualPortraits) {
               RN.RitualRenderer.renderRitualPortrait(rp.canvas, rp.kind, rp.id, this.clock);
             }
@@ -2689,14 +2915,14 @@
       $('stat-lbl-1').textContent = 'Tế Đàn xong';
       $('stat-lbl-2').textContent = 'Người thoát';
       $('stat-lbl-3').textContent = 'Choáng / Cứu';
-      $('stat-maps').textContent = `${summary.ritualsDone}/3`;
-      $('stat-dodges').textContent = `${summary.escapedCount}/4`;
+      $('stat-maps').textContent = `${summary.ritualsDone}/${RN.RitualData.CFG.RITUAL_TARGET}`;
+      $('stat-dodges').textContent = `${summary.escapedCount}/${summary.runnerCount || 4}`;
       $('stat-items').textContent = `${summary.stuns} / ${summary.revives}`;
 
       const nextBtn = $('btn-next-round');
       nextBtn.textContent = isOnlineClient
-        ? '🔄 Xin Chơi Ván 4v1 Mới'
-        : '🎲 Chơi Ván Mới (Chọn Ác Linh Ngẫu Nhiên)';
+        ? '🔄 Xin Chơi Ván Mới'
+        : '🎲 Chơi Ván Mới (Chọn Phe Ngẫu Nhiên)';
       $('modal-result').classList.remove('hidden');
     }
 
@@ -2918,15 +3144,17 @@
       const phaseEl = $('hud-r-phase');
       const squadEl = $('hud-r-squad');
 
+      const rc = st.runnerCount || 4;
       if (st.endgame) {
-        objEl.textContent = '🚪 CỔNG THOÁT ĐÃ MỞ! (Mở cổng & chạy thoát!)';
+        objEl.textContent = '🔌 CỔNG THOÁT ĐÃ MỞ KHÓA MẠCH! (Nối điểm để thoát!)';
         objEl.className = 'hud-ritual-obj-main endgame';
-        subEl.textContent = `🏃 Đã thoát: ${st.escapedCount}/4 • 💀 Phong ấn: ${st.deadCount}/4 • Ác Linh Cuồng Nộ!`;
+        subEl.textContent = `🏃 Đã thoát: ${st.escapedCount}/${rc} • 💀 Phong ấn: ${st.deadCount}/${rc} • Boss Cấp ${st.completedAltars}/5!`;
         phaseEl.textContent = '🔥 KẾT THÚC';
       } else {
         objEl.textContent = `🕯️ Tế Đàn Hoàn Thành: ${st.completedAltars} / ${RN.RitualData.CFG.RITUAL_TARGET}`;
         objEl.className = 'hud-ritual-obj-main';
-        subEl.textContent = `🏃 Còn sống: ${4 - st.deadCount - st.escapedCount}/4 • Lục rương tìm lễ vật & đạo cụ!`;
+        const shiftHint = st.mapShifted ? '🌀 Map đã đổi!' : '🌀 Nửa trận đổi map';
+        subEl.textContent = `🏃 Còn sống: ${Math.max(0, rc - st.deadCount - st.escapedCount)}/${rc} • Boss Lv.${st.completedAltars} • ${shiftHint}`;
         phaseEl.textContent = st.phase === 'reveal' ? '🎲 Chọn Phe' : '🕯️ Nghi Thức';
       }
 
@@ -2952,26 +3180,35 @@
         return `<span class="${cls}">${icon}${you} ${p.name.slice(0, 9)}${strike}</span>`;
       }).join('');
 
-      // Dynamically label mobile touch buttons based on context (Skill Check / Closet / Stairs / Role)!
+      // Dynamically label mobile touch buttons based on context (Gate Puzzle / Skill Check / Hiding Spot / Stairs / Role)!
       const self = st.players[st.mySlot];
       if (self) {
         const bi = $('btn-touch-interact');
         const bs = $('btn-touch-sub');
+        const bl = $('btn-touch-light');
+        if (bl) {
+          bl.classList.toggle('hidden', self.isWarden);
+          bl.innerHTML = self.flashlightOn !== false ? '🔦<br>Đèn Bật' : '🌑<br>Đèn Tắt';
+        }
         if (this.ritualEngine.skillCheck.active) {
           if (bi) bi.innerHTML = '🟢<br>Ấn Vòng!';
           if (bs) bs.innerHTML = '🟢<br>Ấn Vòng!';
         } else if (!self.isWarden && self.inCloset >= 0) {
-          if (bi) bi.innerHTML = '🚪<br>Ra Tủ';
-          if (bs) bs.innerHTML = '🚪<br>Ra Tủ';
+          const clCur = st.map.closets && st.map.closets[self.inCloset];
+          const ic = (clCur && clCur.icon) || '🚪';
+          if (bi) bi.innerHTML = `${ic}<br>Bước Ra`;
+          if (bs) bs.innerHTML = `${ic}<br>Bước Ra`;
         } else {
+          const nearGate = !self.isWarden && this.ritualEngine.findNearGate(self);
           const nearStair = this.ritualEngine.findNearStair(self);
           const nearCloset = this.ritualEngine.findNearCloset(self, !self.isWarden);
           if (bi) {
-            if (nearStair) bi.innerHTML = self.floor === 0 ? '🪜<br>Lên T2' : '🪜<br>Xuống T1';
-            else if (nearCloset) bi.innerHTML = self.isWarden ? '🚪<br>Mở Tủ' : '🚪<br>Trốn Tủ';
+            if (nearGate) bi.innerHTML = '🔌<br>Nối Mạch';
+            else if (nearStair) bi.innerHTML = self.floor === 0 ? '🪜<br>Lên T2' : '🪜<br>Xuống T1';
+            else if (nearCloset) bi.innerHTML = `${nearCloset.icon || '🚪'}<br>${self.isWarden ? 'Kiểm Tra' : 'Ẩn Thân'}`;
             else bi.innerHTML = self.isWarden ? '🩸<br>Đánh/Bắt' : '🕯️<br>Mở/Cứu';
           }
-          if (bs) bs.innerHTML = self.isWarden ? '🔊<br>Chiêu 2' : '🧿<br>Đạo cụ';
+          if (bs) bs.innerHTML = self.isWarden ? '🔊<br>Chiêu 2' : '🧿<br>Ô Đồ 2';
         }
       }
     }

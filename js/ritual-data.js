@@ -8,13 +8,14 @@
     TILE: 44,
     VIEW_W: RN.CFG.WIDTH,   // 1012
     VIEW_H: RN.CFG.HEIGHT,  // 660
-    MATCH_TIME: 480,        // 8m00s for large 2-floor maps with 5 altars
-    ENDGAME_TIME: 85,       // 85s escape phase once 5/5 rituals done
+    MATCH_TIME: 540,        // 9m00s for 5 altars + halfway map shift
+    ENDGAME_TIME: 95,       // 95s escape phase once 5/5 rituals done
     RITUAL_TARGET: 5,       // 5 Altars to complete (3 F1 + 2 F2)
     RUNNER_SPEED: 4.55,
     WARDEN_SPEED: 4.76,
     CRAWL_SPEED: 1.55,
-    SPRINT_MULT: 1.38,
+    SNEAK_MULT: 0.62,       // Hold Shift: quiet slow sneak (no dust / low noise)
+    SPRINT_MULT: 1.38,      // Hold Ctrl: fast sprint (drains stamina)
     STAMINA_MAX: 100,
     STAMINA_DRAIN: 36,
     STAMINA_REGEN: 24,
@@ -26,14 +27,16 @@
     REVIVE_TIME: 3.0,
     MAX_CAPTURES: 2,
     STUN_IMMUNE_AFTER: 3.8,
-    CHEST_SEARCH_TIME: 16.2, // +20% slower chest opening (was 13.5s)
-    RITUAL_BASE_TIME: 34.0,
+    CHEST_SEARCH_TIME: 16.2, // +20% slower chest opening
+    RITUAL_BASE_TIME: 44.0,  // Longer ritual ceremony (was 34.0s)
     RELIC_BONUS_PCT: 0.25,
-    GATE_OPEN_TIME: 11.0,
+    GATE_OPEN_TIME: 15.0,    // Bot gate unlock time (humans solve 3-stage Connect-the-Dots!)
+    GATE_PUZZLE_STAGES: 3,   // 3 progressive Connect-the-Dots stages
     STAIR_CD: 0.85,
     CLOSET_BREATH_WARN: 22,
     WARDEN_MAX_HP: 260,
-    WARDEN_BANISH_STUN: 5.5,
+    WARDEN_BANISH_STUN: 15.5, // +10s longer boss knockout (was 5.5s)
+    WARDEN_LIFESTEAL: 0.45,   // Boss heals 45% of melee/grab damage dealt!
     VISION_RUNNER: 6.8,
     VISION_WARDEN: 7.8,
     FLASHLIGHT_RANGE: 10.5,
@@ -52,96 +55,104 @@
     GATE_TILE: 6  // Ô cửa thoát hiểm (khóa cho tới Endgame)
   };
 
-  // ==================== 4 RUNNER ROLES (PHE CHẠY) ====================
-  const RUNNER_ROLES = [
-    {
-      id: 'phap_su',
-      name: 'Pháp Sư Trẻ',
-      roleLabel: 'Giải Ấn',
-      title: 'Bậc Thầy Nghi Thức',
-      icon: '🔮',
-      color: '#ab47bc',
-      accent: '#ffe082',
-      robe: '#4a148c',
-      trim: '#ffd54f',
-      skin: '#f6d2b0',
-      hair: '#1c1824',
-      maxHp: 100,
-      speedMult: 1.0,
-      ritualSpeed: 1.42,
-      reviveSpeed: 1.0,
-      visionBonus: 0,
-      skillName: 'Vòng Trấn Tà',
-      skillIcon: '☯️',
-      skillDesc: 'Tạo kết giới Bát Quái 4.5s quanh mình: làm nghi thức +50% tốc độ & làm chậm Ác Linh bước vào.',
-      cooldown: 20
-    },
-    {
-      id: 'trinh_sat',
-      name: 'Trinh Sát Đêm',
-      roleLabel: 'Trinh Sát',
-      title: 'Đôi Mắt Bóng Đêm',
-      icon: '🔦',
-      color: '#29b6f6',
-      accent: '#80deea',
-      robe: '#1b4965',
-      trim: '#4fc3f7',
-      skin: '#f9d8bc',
-      hair: '#261e18',
-      maxHp: 95,
-      speedMult: 1.07,
-      ritualSpeed: 1.0,
-      reviveSpeed: 1.05,
-      visionBonus: 1.6,
-      skillName: 'Cảm Ứng Tâm Linh',
-      skillIcon: '👁️',
-      skillDesc: 'Quét sóng tâm linh 5.5s hiện vị trí Rương, Tế Đàn & lộ hào quang Ác Linh xuyên bóng tối.',
-      cooldown: 20
-    },
-    {
-      id: 'chien_binh',
-      name: 'Thợ Săn Làng',
-      roleLabel: 'Chống Trả',
-      title: 'Lá Chắn Đánh Lạc Hướng',
-      icon: '🛡️',
-      color: '#ef5350',
-      accent: '#ffca28',
-      robe: '#7f1d1d',
-      trim: '#ffb74d',
-      skin: '#edc095',
-      hair: '#1e1612',
-      maxHp: 120,
-      speedMult: 1.0,
-      ritualSpeed: 0.9,
-      reviveSpeed: 1.0,
-      visionBonus: 0.2,
-      skillName: 'Xung Kích Trừ Ma',
-      skillIcon: '💥',
-      skillDesc: 'Lao vọt húc văng & làm choáng Ác Linh 1.7s (+35 sát thương trừ tà), hồi chiêu 22s.',
-      cooldown: 22
-    },
-    {
-      id: 'ho_tro',
-      name: 'Y Sĩ Thảo Dược',
-      roleLabel: 'Hỗ Trợ',
-      title: 'Cứu Thương Bất Tử',
-      icon: '💚',
-      color: '#26a69a',
-      accent: '#a7ffeb',
-      robe: '#14532d',
-      trim: '#69f0ae',
-      skin: '#fde0c5',
-      hair: '#231b16',
-      maxHp: 105,
-      speedMult: 1.01,
-      ritualSpeed: 1.05,
-      reviveSpeed: 1.95,
-      visionBonus: 0.4,
-      skillName: 'Khói Hương Hồi Sinh',
-      skillIcon: '🌿',
-      skillDesc: 'Tỏa khói thảo dược hồi +38 HP cho bản thân & đồng đội trong 4.8 ô, xóa làm chậm!',
-      cooldown: 22
+  // ==================== RUNNER APPEARANCE CUSTOMIZER (PURELY COSMETIC — ALL SKILLS ARE NOW IN-GAME ITEMS!) ====================
+  const RUNNER_APPEARANCE = {
+    hairStyles: [
+      { id: 'short', name: 'Tóc Ngắn' },
+      { id: 'bun', name: 'Búi Cao' },
+      { id: 'long', name: 'Tóc Dài' },
+      { id: 'ponytail', name: 'Đuôi Ngựa' },
+      { id: 'spiky', name: 'Tóc Xù' }
+    ],
+    hairColors: [
+      { id: 'black', name: 'Đen Tuyền', hex: '#1c1824' },
+      { id: 'brown', name: 'Nâu Hạt Dẻ', hex: '#5d3a24' },
+      { id: 'silver', name: 'Bạch Kim', hex: '#cfd8dc' },
+      { id: 'crimson', name: 'Đỏ Đô', hex: '#880e4f' },
+      { id: 'navy', name: 'Xanh Đêm', hex: '#1a365d' }
+    ],
+    hats: [
+      { id: 'none', name: 'Không Mũ' },
+      { id: 'non_la', name: 'Nón Lá' },
+      { id: 'cap', name: 'Mũ Lưỡi Trai' },
+      { id: 'khan_dong', name: 'Khăn Đóng' },
+      { id: 'bandana', name: 'Băng Đô Đỏ' },
+      { id: 'hood', name: 'Mũ Trùm Đầu' }
+    ],
+    outfits: [
+      { id: 'purple', name: 'Áo Đạo Sĩ Tím', robe: '#4a148c', trim: '#ffd54f', color: '#ab47bc' },
+      { id: 'blue', name: 'Áo Trinh Sát Xanh', robe: '#1b4965', trim: '#4fc3f7', color: '#29b6f6' },
+      { id: 'red', name: 'Áo Thợ Săn Đỏ', robe: '#7f1d1d', trim: '#ffb74d', color: '#ef5350' },
+      { id: 'green', name: 'Áo Thảo Dược Lục', robe: '#14532d', trim: '#69f0ae', color: '#26a69a' },
+      { id: 'amber', name: 'Áo Nâu Làng Cổ', robe: '#5d4037', trim: '#ffe082', color: '#ffca28' },
+      { id: 'shadow', name: 'Áo Đêm Đen', robe: '#212636', trim: '#cfd8dc', color: '#90a4ae' }
+    ],
+    skins: ['#f6d2b0', '#f9d8bc', '#edc095', '#fde0c5']
+  };
+
+  function makeAppearancePreset(idx) {
+    const A = RUNNER_APPEARANCE;
+    const i = Math.abs(idx || 0);
+    return {
+      hairStyle: A.hairStyles[i % A.hairStyles.length].id,
+      hairColor: A.hairColors[i % A.hairColors.length].id,
+      hat: A.hats[(i + 1) % A.hats.length].id,
+      outfit: A.outfits[i % A.outfits.length].id,
+      skinIdx: i % A.skins.length
+    };
+  }
+
+  function normalizeAppearance(raw, fallbackIdx) {
+    const A = RUNNER_APPEARANCE;
+    const fb = makeAppearancePreset(fallbackIdx || 0);
+    if (!raw) return fb;
+    if (typeof raw === 'string') {
+      const parts = raw.split(',');
+      raw = {
+        hairStyle: parts[0],
+        hairColor: parts[1],
+        hat: parts[2],
+        outfit: parts[3],
+        skinIdx: parseInt(parts[4], 10)
+      };
     }
+    return {
+      hairStyle: A.hairStyles.some(h => h.id === raw.hairStyle) ? raw.hairStyle : fb.hairStyle,
+      hairColor: A.hairColors.some(c => c.id === raw.hairColor) ? raw.hairColor : fb.hairColor,
+      hat: A.hats.some(h => h.id === raw.hat) ? raw.hat : fb.hat,
+      outfit: A.outfits.some(o => o.id === raw.outfit) ? raw.outfit : fb.outfit,
+      skinIdx: Number.isInteger(raw.skinIdx) ? RN.clamp(raw.skinIdx, 0, A.skins.length - 1) : fb.skinIdx
+    };
+  }
+
+  function encodeAppearance(ap) {
+    const a = normalizeAppearance(ap, 0);
+    return `${a.hairStyle},${a.hairColor},${a.hat},${a.outfit},${a.skinIdx}`;
+  }
+
+  function appearanceToVisualDef(ap, fallbackIdx) {
+    const A = RUNNER_APPEARANCE;
+    const a = normalizeAppearance(ap, fallbackIdx);
+    const hc = A.hairColors.find(c => c.id === a.hairColor) || A.hairColors[0];
+    const of = A.outfits.find(o => o.id === a.outfit) || A.outfits[0];
+    return {
+      id: 'custom',
+      hairStyle: a.hairStyle,
+      hair: hc.hex,
+      hat: a.hat,
+      robe: of.robe,
+      trim: of.trim,
+      color: of.color,
+      skin: A.skins[a.skinIdx] || A.skins[0]
+    };
+  }
+
+  // Unified cosmetic runner presets (equal balanced base stats — abilities come from in-game items!)
+  const RUNNER_ROLES = [
+    { id: 'phap_su', name: 'Người Chạy 1', roleLabel: 'Ngoại hình', title: 'Người Tham Gia Nghi Thức', icon: '🏃', color: '#ab47bc', accent: '#ffe082', robe: '#4a148c', trim: '#ffd54f', skin: '#f6d2b0', hair: '#1c1824', maxHp: 100, speedMult: 1.0, ritualSpeed: 1.0, reviveSpeed: 1.0, visionBonus: 0, skillName: 'Ô Vật Phẩm 1', skillIcon: '🎒', skillDesc: 'Mọi kỹ năng phe Chạy đều nhặt từ Rương Cổ trong bản đồ!', cooldown: 0 },
+    { id: 'trinh_sat', name: 'Người Chạy 2', roleLabel: 'Ngoại hình', title: 'Người Tham Gia Nghi Thức', icon: '🏃', color: '#29b6f6', accent: '#80deea', robe: '#1b4965', trim: '#4fc3f7', skin: '#f9d8bc', hair: '#261e18', maxHp: 100, speedMult: 1.0, ritualSpeed: 1.0, reviveSpeed: 1.0, visionBonus: 0, skillName: 'Ô Vật Phẩm 1', skillIcon: '🎒', skillDesc: 'Mọi kỹ năng phe Chạy đều nhặt từ Rương Cổ trong bản đồ!', cooldown: 0 },
+    { id: 'chien_binh', name: 'Người Chạy 3', roleLabel: 'Ngoại hình', title: 'Người Tham Gia Nghi Thức', icon: '🏃', color: '#ef5350', accent: '#ffca28', robe: '#7f1d1d', trim: '#ffb74d', skin: '#edc095', hair: '#1e1612', maxHp: 100, speedMult: 1.0, ritualSpeed: 1.0, reviveSpeed: 1.0, visionBonus: 0, skillName: 'Ô Vật Phẩm 1', skillIcon: '🎒', skillDesc: 'Mọi kỹ năng phe Chạy đều nhặt từ Rương Cổ trong bản đồ!', cooldown: 0 },
+    { id: 'ho_tro', name: 'Người Chạy 4', roleLabel: 'Ngoại hình', title: 'Người Tham Gia Nghi Thức', icon: '🏃', color: '#26a69a', accent: '#a7ffeb', robe: '#14532d', trim: '#69f0ae', skin: '#fde0c5', hair: '#231b16', maxHp: 100, speedMult: 1.0, ritualSpeed: 1.0, reviveSpeed: 1.0, visionBonus: 0, skillName: 'Ô Vật Phẩm 1', skillIcon: '🎒', skillDesc: 'Mọi kỹ năng phe Chạy đều nhặt từ Rương Cổ trong bản đồ!', cooldown: 0 }
   ];
 
   // ==================== 3 WARDENS / CHASERS (PHE ĐUỔI) ====================
@@ -250,9 +261,184 @@
       icon: '🍵',
       color: '#69f0ae',
       desc: 'Uống hồi ngay +55 HP & tăng tốc thoát thân trong 2.2s'
+    },
+    vong_tran: {
+      id: 'vong_tran',
+      name: 'Bùa Bát Quái',
+      icon: '☯️',
+      color: '#ce93d8',
+      desc: 'Đặt Vòng Trấn Tà 4.5s: làm nghi lễ +50% tốc độ & làm chậm Boss bước vào!'
+    },
+    kinh_tam_linh: {
+      id: 'kinh_tam_linh',
+      name: 'Kính Tâm Linh',
+      icon: '👁️',
+      color: '#4fc3f7',
+      desc: 'Quét sóng tâm linh 6s hiện Rương, Tế Đàn & lộ hào quang Boss xuyên sương mù!'
+    },
+    ho_phu_xung_kich: {
+      id: 'ho_phu_xung_kich',
+      name: 'Hộ Phù Xung Kích',
+      icon: '💥',
+      color: '#ffca28',
+      desc: 'Lao vọt húc văng & làm choáng Boss 1.7s (+35 sát thương trừ tà)!'
+    },
+    huong_hoi_sinh: {
+      id: 'huong_hoi_sinh',
+      name: 'Nhang Hồi Sinh',
+      icon: '🌿',
+      color: '#a7ffeb',
+      desc: 'Tỏa khói thảo dược hồi +42 HP cho bản thân & đồng đội trong 4.8 ô, xóa làm chậm!'
     }
   };
-  const GEAR_POOL = ['gay', 'bua', 'phao', 'thuoc', 'bua', 'thuoc'];
+  const GEAR_POOL = ['gay', 'bua', 'phao', 'thuoc', 'vong_tran', 'kinh_tam_linh', 'ho_phu_xung_kich', 'huong_hoi_sinh'];
+
+  // ==================== MAP-SPECIFIC HIDING SPOTS (12 DISTINCT THEMES) ====================
+  const HIDING_PROPS_BY_ARCH = {
+    nha_co: [
+      { style: 'wardrobe', name: 'Tủ Gỗ Lim Cổ', icon: '🚪' },
+      { style: 'crate', name: 'Rương Quần Áo Cổ', icon: '📦' }
+    ],
+    den_mieu: [
+      { style: 'wardrobe', name: 'Tủ Thờ Sơn Son', icon: '🚪' },
+      { style: 'shrine_drape', name: 'Rèm Trướng Chính Điện', icon: '🏮' }
+    ],
+    benh_vien: [
+      { style: 'curtain', name: 'Rèm Giường Bệnh', icon: '🛏️' },
+      { style: 'medcabinet', name: 'Tủ Thuốc Y Tế', icon: '🗄️' }
+    ],
+    truong_hoc: [
+      { style: 'locker', name: 'Tủ Đồ Học Sinh', icon: '🔐' },
+      { style: 'toilet', name: 'Buồng Nhà Vệ Sinh', icon: '🚽' }
+    ],
+    khach_san: [
+      { style: 'wardrobe', name: 'Tủ Quần Áo VIP', icon: '🚪' },
+      { style: 'curtain', name: 'Rèm Nhung Đỏ', icon: '🎭' }
+    ],
+    nghia_trang: [
+      { style: 'coffin', name: 'Quan Tài Gỗ Rỗng', icon: '⚰️' },
+      { style: 'stone_niche', name: 'Hốc Đá Lăng Mộ', icon: '🪨' }
+    ],
+    nha_may: [
+      { style: 'crate', name: 'Thùng Container Sắt', icon: '📦' },
+      { style: 'locker', name: 'Tủ Thợ Máy Rỉ Sét', icon: '🔐' }
+    ],
+    thanh_co: [
+      { style: 'crate', name: 'Thùng Gỗ Binh Khí', icon: '📦' },
+      { style: 'stone_niche', name: 'Hốc Tường Thành Đá', icon: '🏯' }
+    ],
+    ga_tau: [
+      { style: 'locker', name: 'Tủ Hành Lý Sân Ga', icon: '🧳' },
+      { style: 'toilet', name: 'Buồng Vệ Sinh Toa Tàu', icon: '🚽' }
+    ],
+    nha_hat: [
+      { style: 'curtain', name: 'Rèm Nhung Hậu Trường', icon: '🎭' },
+      { style: 'crate', name: 'Hòm Đạo Cụ Sân Khấu', icon: '📦' }
+    ],
+    chung_cu: [
+      { style: 'wardrobe', name: 'Tủ Quần Áo Tập Thể', icon: '🚪' },
+      { style: 'toilet', name: 'Buồng Vệ Sinh Cũ', icon: '🚽' }
+    ],
+    rung_thieng: [
+      { style: 'hollowtree', name: 'Hốc Cây Cổ Thụ', icon: '🌳' },
+      { style: 'tent', name: 'Lều Bạt Thợ Săn', icon: '⛺' }
+    ]
+  };
+
+  // ==================== EXIT GATE CONNECT-THE-DOTS PUZZLE BANK (3 PROGRESSIVE STAGES) ====================
+  // Every board is 100% verified solvable with non-overlapping orthogonal paths!
+  const GATE_PUZZLES = [
+    // Stage 0 (Easy: 4x4, 3 pairs)
+    [
+      {
+        size: 4,
+        pairs: [
+          { color: '#ef5350', a: [0, 0], b: [0, 3] },
+          { color: '#29b6f6', a: [1, 0], b: [3, 2] },
+          { color: '#ffca28', a: [1, 1], b: [3, 3] }
+        ]
+      },
+      {
+        size: 4,
+        pairs: [
+          { color: '#ba68c8', a: [0, 0], b: [2, 2] },
+          { color: '#26a69a', a: [0, 1], b: [3, 3] },
+          { color: '#ffca28', a: [2, 0], b: [3, 2] }
+        ]
+      },
+      {
+        size: 4,
+        pairs: [
+          { color: '#ef5350', a: [0, 0], b: [3, 0] },
+          { color: '#29b6f6', a: [0, 1], b: [2, 2] },
+          { color: '#26a69a', a: [0, 2], b: [3, 1] }
+        ]
+      }
+    ],
+    // Stage 1 (Medium: 5x5, 4 pairs)
+    [
+      {
+        size: 5,
+        pairs: [
+          { color: '#ffca28', a: [0, 0], b: [0, 4] },
+          { color: '#ba68c8', a: [1, 0], b: [2, 3] },
+          { color: '#29b6f6', a: [2, 0], b: [4, 1] },
+          { color: '#ef5350', a: [2, 1], b: [1, 4] }
+        ]
+      },
+      {
+        size: 5,
+        pairs: [
+          { color: '#29b6f6', a: [0, 0], b: [4, 0] },
+          { color: '#ef5350', a: [0, 1], b: [2, 2] },
+          { color: '#26a69a', a: [0, 2], b: [4, 4] },
+          { color: '#ffca28', a: [2, 1], b: [1, 3] }
+        ]
+      },
+      {
+        size: 5,
+        pairs: [
+          { color: '#ba68c8', a: [0, 0], b: [3, 1] },
+          { color: '#ef5350', a: [4, 0], b: [4, 4] },
+          { color: '#ffca28', a: [0, 1], b: [2, 3] },
+          { color: '#26a69a', a: [0, 3], b: [3, 2] }
+        ]
+      }
+    ],
+    // Stage 2 (Hard: 5x5 & 6x6, 5 pairs — includes exact 5x5 5-color board!)
+    [
+      {
+        size: 5,
+        pairs: [
+          { color: '#ba68c8', a: [0, 0], b: [2, 3] },
+          { color: '#ffca28', a: [0, 1], b: [0, 4] },
+          { color: '#29b6f6', a: [2, 1], b: [4, 1] },
+          { color: '#ef5350', a: [3, 1], b: [4, 4] },
+          { color: '#26a69a', a: [1, 3], b: [3, 3] }
+        ]
+      },
+      {
+        size: 6,
+        pairs: [
+          { color: '#ffca28', a: [0, 0], b: [0, 5] },
+          { color: '#ba68c8', a: [1, 0], b: [3, 3] },
+          { color: '#29b6f6', a: [3, 0], b: [5, 2] },
+          { color: '#ef5350', a: [3, 1], b: [5, 5] },
+          { color: '#26a69a', a: [1, 1], b: [4, 5] }
+        ]
+      },
+      {
+        size: 6,
+        pairs: [
+          { color: '#ef5350', a: [0, 0], b: [5, 0] },
+          { color: '#29b6f6', a: [0, 1], b: [3, 2] },
+          { color: '#ba68c8', a: [4, 1], b: [5, 5] },
+          { color: '#ffca28', a: [0, 2], b: [2, 4] },
+          { color: '#26a69a', a: [0, 3], b: [4, 2] }
+        ]
+      }
+    ]
+  ];
 
   // ==================== 12 ARCHITECTURAL ARCHETYPES x 4 ATMOSPHERES = 48 4v1 MAPS ====================
   function mixHex(a, b, t) {
@@ -1308,29 +1494,30 @@
       return !near;
     }));
 
-    // Place 20 Chests (11 on Floor 1 + 9 on Floor 2) to support 5 Ritual Altars!
+    // Place 22 Chests (12 on Floor 1 + 10 on Floor 2) with Relics + all 8 collectible Gear items!
     const chests = [];
     const relicBag = ['nen', 'bua_co', 'lu_huong', 'ngoc', 'nen', 'bua_co', 'lu_huong', 'ngoc', 'nen'];
-    const gearBag = ['gay', 'bua', 'phao', 'thuoc', 'gay', 'bua', 'thuoc', 'phao', 'thuoc', 'gay', 'bua'];
+    const gearBag = ['gay', 'bua', 'phao', 'thuoc', 'vong_tran', 'kinh_tam_linh', 'ho_phu_xung_kich', 'huong_hoi_sinh', 'bua', 'thuoc', 'vong_tran', 'ho_phu_xung_kich', 'huong_hoi_sinh'];
     const contents = shuffleArr([
       ...relicBag.map(id => ({ kind: 'relic', id })),
       ...gearBag.map(id => ({ kind: 'gear', id }))
     ]);
 
     let c0 = 0, c1 = 0;
-    while (chests.length < 11 && c0 < open0.length) {
+    while (chests.length < 12 && c0 < open0.length) {
       const [cx, cy] = open0[c0++];
-      if (chests.some(c => c.floor === 0 && Math.hypot(c.x - (cx + 0.5), c.y - (cy + 0.5)) < 5.0)) continue;
+      if (chests.some(c => c.floor === 0 && Math.hypot(c.x - (cx + 0.5), c.y - (cy + 0.5)) < 4.8)) continue;
       chests.push({ id: chests.length, floor: 0, x: cx + 0.5, y: cy + 0.5, loot: contents[chests.length], opened: false, progress: 0 });
     }
     while (chests.length < contents.length && c1 < open1.length) {
       const [cx, cy] = open1[c1++];
-      if (chests.some(c => c.floor === 1 && Math.hypot(c.x - (cx + 0.5), c.y - (cy + 0.5)) < 5.0)) continue;
+      if (chests.some(c => c.floor === 1 && Math.hypot(c.x - (cx + 0.5), c.y - (cy + 0.5)) < 4.8)) continue;
       chests.push({ id: chests.length, floor: 1, x: cx + 0.5, y: cy + 0.5, loot: contents[chests.length], opened: false, progress: 0 });
     }
 
-    // 18 Hiding Closets (Tủ Gỗ Ẩn Thân — 10 T1 + 8 T2)
+    // 18 Map-Specific Hiding Spots (10 T1 + 8 T2 — unique architecture props!)
     const closets = [];
+    const propDefs = HIDING_PROPS_BY_ARCH[theme.arch] || HIDING_PROPS_BY_ARCH.nha_co;
     const placeClosets = (floorIdx, targetGrid, openList, startCursor, targetCount) => {
       let placed = 0;
       const wallAdj = [];
@@ -1345,13 +1532,17 @@
       for (const [cx, cy] of pool) {
         if (placed >= targetCount) break;
         if (chests.some(c => c.floor === floorIdx && Math.hypot(c.x - (cx + 0.5), c.y - (cy + 0.5)) < 2.8)) continue;
-        if (closets.some(cl => cl.floor === floorIdx && Math.hypot(cl.x - (cx + 0.5), cl.y - (cy + 0.5)) < 5.8)) continue;
+        if (closets.some(cl => cl.floor === floorIdx && Math.hypot(cl.x - (cx + 0.5), cl.y - (cy + 0.5)) < 5.6)) continue;
+        const prop = propDefs[(closets.length + floorIdx) % propDefs.length];
         closets.push({
           id: closets.length,
           floor: floorIdx,
           x: cx + 0.5,
           y: cy + 0.5,
-          occupant: -1
+          occupant: -1,
+          style: prop.style,
+          name: prop.name,
+          icon: prop.icon
         });
         placed++;
       }
@@ -1449,11 +1640,18 @@
     TILES: RTILES,
     RUNNER_ROLES,
     ROLE_BY_ID,
+    RUNNER_APPEARANCE,
+    makeAppearancePreset,
+    normalizeAppearance,
+    encodeAppearance,
+    appearanceToVisualDef,
     WARDENS,
     WARDEN_BY_ID,
     RELICS,
     GEAR_ITEMS,
     GEAR_POOL,
+    HIDING_PROPS_BY_ARCH,
+    GATE_PUZZLES,
     ARCHETYPES,
     MAPS: RITUAL_MAPS,
     bfs: bfsRitual,

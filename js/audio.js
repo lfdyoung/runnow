@@ -2,11 +2,28 @@
   'use strict';
   const RN = (global.RunNow = global.RunNow || {});
 
+  const MUSIC_TRACKS = {
+    sanhcho: 'music/sanhcho.mp3',
+    pve: 'music/PVE.mp3',
+    pvp: 'music/PVP.mp3',
+    '4v1': 'music/4v1.mp3'
+  };
+
   class SoundEngine {
     constructor() {
       this.ctx = null;
       this.sfxEnabled = true;
       this.bgmEnabled = true;
+      this.bgmVolume = 0.30; // Default 30% music volume
+      try {
+        const saved = global.localStorage && global.localStorage.getItem('rn_bgm_vol');
+        if (saved !== null && !isNaN(parseFloat(saved))) {
+          this.bgmVolume = Math.max(0, Math.min(1, parseFloat(saved)));
+        }
+      } catch (_) {}
+      this.musicTracks = {};
+      this.currentTrackKey = null;
+      this.currentAudio = null;
       this.hbTimer = 0;
       this.bgmTimer = 0;
       this.bgmStep = 0;
@@ -38,16 +55,78 @@
     unlock() {
       if (!this.ctx) {
         const AC = global.AudioContext || global.webkitAudioContext;
-        if (!AC) return;
-        this.ctx = new AC();
+        if (AC) this.ctx = new AC();
       }
-      if (this.ctx.state === 'suspended') {
+      if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
+      }
+      if (this.bgmEnabled && this.currentAudio && this.currentAudio.paused) {
+        this.currentAudio.volume = this.bgmVolume;
+        const p = this.currentAudio.play();
+        if (p && p.catch) p.catch(() => {});
+      }
+    }
+
+    playMusic(trackKey) {
+      const src = MUSIC_TRACKS[trackKey];
+      if (!src || typeof global.Audio !== 'function') return;
+      if (this.currentTrackKey === trackKey && this.currentAudio) {
+        this.currentAudio.volume = this.bgmEnabled ? this.bgmVolume : 0;
+        if (this.bgmEnabled && this.currentAudio.paused) {
+          const p = this.currentAudio.play();
+          if (p && p.catch) p.catch(() => {});
+        }
+        return;
+      }
+      if (this.currentAudio) {
+        try {
+          this.currentAudio.pause();
+          this.currentAudio.currentTime = 0;
+        } catch (_) {}
+      }
+      let aud = this.musicTracks[trackKey];
+      if (!aud) {
+        aud = new global.Audio(src);
+        aud.loop = true;
+        aud.preload = 'auto';
+        this.musicTracks[trackKey] = aud;
+      }
+      this.currentTrackKey = trackKey;
+      this.currentAudio = aud;
+      aud.volume = this.bgmEnabled ? this.bgmVolume : 0;
+      if (this.bgmEnabled) {
+        const p = aud.play();
+        if (p && p.catch) p.catch(() => {});
+      }
+    }
+
+    setBgmVolume(vol01) {
+      this.bgmVolume = Math.max(0, Math.min(1, Number(vol01)));
+      try {
+        if (global.localStorage) global.localStorage.setItem('rn_bgm_vol', String(this.bgmVolume));
+      } catch (_) {}
+      if (this.currentAudio) {
+        this.currentAudio.volume = this.bgmEnabled ? this.bgmVolume : 0;
+        if (this.bgmEnabled && this.bgmVolume > 0 && this.currentAudio.paused) {
+          const p = this.currentAudio.play();
+          if (p && p.catch) p.catch(() => {});
+        }
       }
     }
 
     setSfx(on) { this.sfxEnabled = !!on; }
-    setBgm(on) { this.bgmEnabled = !!on; }
+    setBgm(on) {
+      this.bgmEnabled = !!on;
+      if (this.currentAudio) {
+        if (this.bgmEnabled) {
+          this.currentAudio.volume = this.bgmVolume;
+          const p = this.currentAudio.play();
+          if (p && p.catch) p.catch(() => {});
+        } else {
+          try { this.currentAudio.pause(); } catch (_) {}
+        }
+      }
+    }
 
     tone(freq, dur, type = 'sine', vol = 0.12, slideTo = null, delay = 0) {
       if (!this.sfxEnabled) return;
@@ -283,6 +362,14 @@
           this.noise(0.07, 0.14, 480, 0.11);
           this.tone(125, 0.08, 'sine', 0.13, 68, 0.11);
           break;
+        case 'flashlight':
+          this.noise(0.03, 0.09, 2600, 0);
+          this.tone(920, 0.035, 'square', 0.06, 1340, 0);
+          break;
+        case 'lifesteal':
+          this.tone(180, 0.16, 'sine', 0.09, 340, 0);
+          this.tone(260, 0.18, 'triangle', 0.08, 420, 0.05);
+          break;
       }
     }
 
@@ -302,6 +389,8 @@
     }
 
     updateBgm(dt, active, urgency = 0, theme = 'classic') {
+      // Real MP3 music takes priority over fallback procedural synth BGM!
+      if (this.currentAudio) return;
       if (!this.bgmEnabled || !active || !this.ctx || this.ctx.state !== 'running') return;
       this.bgmTimer -= dt;
       if (this.bgmTimer > 0) return;

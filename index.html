@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=11">
+  <link rel="stylesheet" href="css/style.css?v=12">
 </head>
 <body>
   <header class="topbar">
@@ -15,12 +15,16 @@
       <div class="brand-icon">🏃</div>
       <div>
         <h1 class="brand-title">Đuổi Bắt Tuổi Thơ</h1>
-        <div class="brand-sub">Run Now • 48 Map Cổ Điển + 48 Map Đêm Nghi Thức 4v1 (2 Tầng) • Online 2–5 Người</div>
+        <div class="brand-sub">Run Now • 48 Map Cổ Điển + 48 Map Đêm Nghi Thức (2 Tầng) • Online 2–5 Người</div>
       </div>
     </div>
     <div class="top-actions">
       <button id="btn-sfx" class="icon-btn" title="Bật/tắt âm thanh">🔊 Hiệu ứng</button>
       <button id="btn-bgm" class="icon-btn" title="Bật/tắt nhạc nền">🎵 Nhạc nền</button>
+      <div class="vol-wrap" title="Chỉnh âm lượng nhạc nền (mặc định 30%)">
+        <input id="bgm-volume" type="range" min="0" max="100" value="30" aria-label="Âm lượng nhạc nền">
+        <span id="bgm-vol-label">30%</span>
+      </div>
       <button id="btn-touch-toggle" class="icon-btn hidden" title="Bật/tắt phím ảo">📱 Phím ảo</button>
       <button id="btn-switch-ritual-map" class="icon-btn hidden" title="Chuyển nhanh sang bản đồ 4v1 ngẫu nhiên khác">🗺️ Đổi Map 4v1</button>
       <button id="btn-help" class="icon-btn">❓ Luật chơi</button>
@@ -85,17 +89,29 @@
             <div id="char-detail" class="char-detail-box"></div>
           </div>
 
-          <!-- 4v1 RITUAL CHARACTERS (4 RUNNER ROLES + 3 WARDENS) -->
+          <!-- 4v1 RITUAL CHARACTERS (RUNNER APPEARANCE STUDIO + 3 WARDENS) -->
           <div id="ritual-char-panel" class="hidden">
             <div class="ritual-section-label">
-              <span>🏃 Chọn Vai Trò Nếu Bạn Vào Phe Chạy (4 người)</span>
-              <span>Phối hợp nghi thức</span>
+              <span>👕 Tùy Chỉnh Ngoại Hình Phe Chạy</span>
+              <span>Mọi kỹ năng đều nhặt trong Rương Cổ!</span>
             </div>
-            <div id="ritual-runner-grid" class="ritual-grid"></div>
+            <div id="ritual-appearance-studio" class="appearance-studio">
+              <div class="appearance-preview-col">
+                <canvas id="ritual-runner-preview" width="112" height="112"></canvas>
+                <button type="button" id="btn-random-look" class="btn-outline random-look-btn">🎲 Ngẫu nhiên</button>
+              </div>
+              <div class="appearance-controls-col">
+                <label class="ap-field"><span>Kiểu tóc</span><select id="sel-hair-style" class="ap-select"></select></label>
+                <label class="ap-field"><span>Màu tóc</span><select id="sel-hair-color" class="ap-select"></select></label>
+                <label class="ap-field"><span>Mũ / Phụ kiện</span><select id="sel-hat" class="ap-select"></select></label>
+                <label class="ap-field"><span>Trang phục</span><select id="sel-outfit" class="ap-select"></select></label>
+                <label class="ap-field ap-span-2"><span>Tông da</span><select id="sel-skin" class="ap-select"></select></label>
+              </div>
+            </div>
 
             <div class="ritual-section-label warden">
-              <span>👻 Chọn Ác Linh Nếu Bạn Được Chọn Ngẫu Nhiên Làm Người Đuổi</span>
-              <span>3 kỹ năng riêng</span>
+              <span>👻 Chọn Ác Linh (Boss) Nếu Vào Phe Đuổi</span>
+              <span>🩸 Hút máu • Mạnh dần theo nghi lễ</span>
             </div>
             <div id="ritual-warden-grid" class="ritual-grid wardens"></div>
 
@@ -185,10 +201,36 @@
                 </select>
               </div>
               <div id="ritual-map-grid" class="ritual-map-grid"></div>
+
+              <div class="ritual-counts-wrap">
+                <div class="ritual-map-header" style="margin-bottom:4px;">
+                  <span class="setting-label" style="margin:0;">Số lượng Phe Đuổi & Phe Chạy (Tối đa 5 người)</span>
+                  <span id="ritual-count-badge" class="ritual-map-selected-pill">4 Chạy vs 1 Đuổi (5/5)</span>
+                </div>
+                <div class="ritual-counts-grid">
+                  <div>
+                    <div class="ap-mini-lbl">👻 Số Boss (Đuổi)</div>
+                    <div class="seg-row" id="seg-ritual-wardens">
+                      <button type="button" class="seg-btn active" data-val="1">1 Boss</button>
+                      <button type="button" class="seg-btn" data-val="2">2 Boss</button>
+                    </div>
+                  </div>
+                  <div>
+                    <div class="ap-mini-lbl">🏃 Số Người Chạy</div>
+                    <div class="seg-row" id="seg-ritual-runners">
+                      <button type="button" class="seg-btn" data-val="1">1</button>
+                      <button type="button" class="seg-btn" data-val="2">2</button>
+                      <button type="button" class="seg-btn" data-val="3">3</button>
+                      <button type="button" class="seg-btn active" data-val="4">4</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <div id="group-ritual-side" style="margin-top:8px;">
-                <span class="setting-label">Chọn Người Đuổi (PvE — Online luôn Ngẫu Nhiên 100%)</span>
+                <span class="setting-label">Chọn Phe (PvE — Online luôn chọn Ngẫu Nhiên)</span>
                 <div class="seg-row" id="seg-ritual-side">
-                  <button class="seg-btn active" data-val="random">🎲 Ngẫu Nhiên (1/5)</button>
+                  <button class="seg-btn active" data-val="random">🎲 Ngẫu Nhiên</button>
                   <button class="seg-btn" data-val="runner">🏃 Tập Phe Chạy</button>
                   <button class="seg-btn" data-val="warden">👻 Tập Ác Linh</button>
                 </div>
@@ -297,10 +339,12 @@
           <div></div><button class="touch-btn" data-t="0" data-k="d">▼</button><div></div>
         </div>
         <div class="touch-actions">
-          <button class="touch-action-btn" data-t="0" data-k="sprint">🏃<br>Nhanh</button>
+          <button class="touch-action-btn sneak hidden" id="btn-touch-sneak" data-t="0" data-k="sneak">🤫<br>Đi nhẹ</button>
+          <button class="touch-action-btn" data-t="0" data-k="sprint">⚡<br>Chạy</button>
+          <button class="touch-action-btn light hidden" id="btn-touch-light" data-t="0" data-k="light">🔦<br>Đèn</button>
           <button class="touch-action-btn interact hidden" id="btn-touch-interact" data-t="0" data-k="interact">🕯️<br>Tương tác</button>
-          <button class="touch-action-btn skill" data-t="0" data-k="skill">✨<br>Chiêu</button>
-          <button class="touch-action-btn item hidden" id="btn-touch-sub" data-t="0" data-k="sub">🧿<br>Đạo cụ</button>
+          <button class="touch-action-btn skill" data-t="0" data-k="skill">✨<br>Ô 1/Chiêu</button>
+          <button class="touch-action-btn item hidden" id="btn-touch-sub" data-t="0" data-k="sub">🧿<br>Ô 2</button>
         </div>
       </div>
     </section>
@@ -331,44 +375,38 @@
         <button id="btn-close-help" class="btn-outline">Đóng ✕</button>
       </h2>
       <ul class="help-list">
-        <li><b>🕯️ Chế độ NÂNG CẤP — Đêm Nghi Thức 4v1 (48 Bản Đồ 2 Tầng):</b>
+        <li><b>🕯️ Chế độ Đêm Nghi Thức (Tùy chọn tối đa 5 người: 1–2 Boss vs 1–4 Người Chạy • 48 Map 2 Tầng):</b>
           <ul>
-            <li><b>48 Bản Đồ Đa Dạng (12 Khu Vực × 4 Thời Tiết Kinh Dị):</b> Nhà Cổ, Đền Miếu, Bệnh Viện, Trường Học, Khách Sạn, Nghĩa Trang, Nhà Máy, Thành Cổ, Ga Tàu Đêm, Nhà Hát Lớn, Chung Cư Cũ, Rừng Thiêng — kết hợp Sương Mù, Trăng Máu, Bão Giông Sấm Chớp, Tuyết Tang & Ma Trơi!</li>
-            <li><b>Bản đồ 2 Tầng & Tương tác Địa hình:</b>
-              <ul>
-                <li><b>🪜 Leo Cầu Thang 2 Tầng:</b> Mỗi bản đồ có <b>Tầng 1</b> (3 Tế Đàn + 2 Cổng Thoát) và <b>Tầng 2</b> (2 Tế Đàn + rương báu) nối nhau bởi <b>3 Cầu Thang gỗ</b>. Đứng cạnh cầu thang bấm <code>F</code> để leo lên/xuống giữa 2 tầng (cả Phe Chạy lẫn Ác Linh đều dùng được!).</li>
-                <li><b>🚪 Trốn Trong Tủ Gỗ:</b> Phe Chạy đứng gần Tủ Gỗ bấm <code>F</code> để chui vào ẩn thân hoàn toàn (vô hình trước Ma & tránh được chiêu hét/hồn nhãn; bấm <code>F</code> / <code>Space</code> / <code>Esc</code> để bước ra; trốn quá 22 giây sẽ ngạt thở phát tiếng động!). Ác Linh đứng gần tủ bấm <code>F</code> để mở kiểm tra — nếu có người bên trong sẽ <b>lôi cổ ra gây 52 sát thương + choáng!</b></li>
-              </ul>
-            </li>
-            <li><b>Phe Chạy:</b> Mở khóa <b>Rương Cổ</b> & làm <b>5 Tế Đàn (3 ở T1 + 2 ở T2)</b> qua <b>Minigame 3 Vòng Xanh</b> (<code>F</code> rồi ấn nhanh <code>Q</code> / <code>Space</code> / Click vào vùng xanh; trượt sẽ báo động lộ vị trí!). Hoàn thành <b>5 Tế Đàn</b> để mở <b>2 Cổng Thoát Hiểm</b> ở Tầng 1! <b>Luật 2 lần bắt:</b> Bị bắt lần 1 sẽ bị trói ⛓️ (đồng đội giữ <code>F</code> cứu được), <b>lần 2 sẽ CHẾT NGAY</b> — và nếu <b>người cuối cùng bị bắt khi không còn đồng đội nào sống sót thì trận đấu kết thúc luôn!</b></li>
-            <li><b>Phe Đuổi (3 Ác Linh kinh dị):</b> 👻 <i>Cô Hồn Áo Trắng</i> (xuyên tường & tiếng khóc đoạt hồn), 👹 <i>Ông Kẹ Gác Đền</i> (bẫy chạc ma & hồn nhãn truy tung), 🏮 <i>Ma Trơi Huyết Đèn</i> (cầu lửa đầu lâu & màn đêm tắt đèn). Dùng <code>Space / Click</code> tấn công, <code>E</code> & <code>R</code> tung chiêu, <code>F</code> leo cầu thang / kiểm tra tủ / bắt trói!</li>
+            <li><b>Điều khiển 3 tốc độ & Đèn pin:</b> <code>WASD / Mũi tên</code> đi bộ bình thường • Giữ <code>Shift</code> <b>đi nhẹ nhàng</b> (không bụi, khó bị phát hiện) • Giữ <code>Ctrl</code> (hoặc <code>C / Alt</code>) <b>chạy nhanh tốn thể lực</b> • Bấm <code>T</code> hoặc <b>Chuột Phải</b> bật/tắt <b>Đèn Pin</b> (tắt đèn giảm tầm nhìn nhưng giúp ẩn thân trước Boss!).</li>
+            <li><b>Ngoại hình & 8 Vật phẩm Rương Cổ (2 ô đồ):</b> Phe Chạy tùy biến <b>tóc, màu tóc, mũ, trang phục</b> tự do. Toàn bộ kỹ năng (<i>Bùa Bát Quái, Kính Tâm Linh, Hộ Phù Xung Kích, Nhang Hồi Sinh, Gậy Trừ Tà, Bùa Định Thân, Pháo Lạc Hướng, Thuốc Thảo Dược</i>) đều tìm thấy trong <b>Rương Cổ</b> — dùng bằng <code>E</code> (Ô 1) và <code>Q / Space</code> (Ô 2)!</li>
+            <li><b>Đổi Bản Đồ Giữa Trận & Chỗ Trốn Theo Từng Map:</b> Qua <b>nửa thời gian trận đấu</b>, không gian sẽ tự động chuyển sang bản đồ mới (giữ nguyên số Tế Đàn đã xong!). Mỗi bản đồ có chỗ trốn đặc trưng riêng (Trường học: <i>Tủ đồ sinh viên & Buồng vệ sinh</i>; Bệnh viện: <i>Rèm giường bệnh & Tủ thuốc</i>; Nghĩa trang: <i>Quan tài & Hốc đá</i>; Rừng thiêng: <i>Hốc cây cổ thụ & Lều bạt</i>...).</li>
+            <li><b>Nghi Lễ & Minigame Nối Điểm Mở Cổng:</b> Làm <b>5 Tế Đàn</b> (3 ở T1 + 2 ở T2) bằng Minigame Vòng Xanh (<code>F</code> rồi ấn <code>Q/Space</code>). Khi đủ 5/5 Tế Đàn, đứng cạnh Cổng Thoát (T1) bấm <code>F</code> để giải <b>Minigame Nối Điểm (3 vòng tăng dần độ khó)</b> bằng cách kéo chuột/chạm nối các chấm cùng màu không cắt nhau!</li>
+            <li><b>Phe Đuổi (Boss):</b> Đánh trúng Phe Chạy sẽ <b>hút máu hồi HP</b>, đồng thời <b>sức mạnh & kỹ năng tăng dần theo số Nghi Lễ</b> Phe Chạy đã hoàn thành! Nếu Phe Chạy đánh hạ gục Boss (hết máu), Boss sẽ bị choáng suy yếu <b>15.5 giây</b>! <b>Luật bắt:</b> Bắt lần 1 đồng đội cứu được, lần 2 chết ngay — nếu người cuối bị bắt không còn ai sống sót, trận kết thúc luôn!</li>
           </ul>
         </li>
-        <li><b>Đuổi Bắt Tuổi Thơ (Cổ Điển / Đổi Vai / Sinh Tồn — 48 Bản Đồ Biến Đổi):</b>
+        <li><b>Đuổi Bắt Tuổi Thơ (Cổ Điển / Đổi Vai / Sinh Tồn — 48 Map Biến Đổi):</b>
           <ul>
-            <li><b>48 Bản đồ biến đổi liên tục</b> (8 cảnh quen thuộc + 40 biến thể thời tiết & bố cục) mỗi 8–15s có khung nét đứt báo trước 2.8s kèm hiệu ứng tuyệt chiêu nâng cấp.</li>
-            <li><b>Địa hình & 6 Vật phẩm:</b> 🌿 Bụi ẩn thân, 💧 Vũng bùn, 🟠 Tấm nhún, 🩴 Dép Tổ Ong, 🍌 Vỏ Chuối, 💨 Khói Rơm, 🛡️ Khiên Lá Chuối, 🧋 Trà Đá, 🌀 Cổng Dịch Chuyển.</li>
-            <li><b>Điều khiển Cổ Điển:</b> <code>WASD / Mũi tên</code> di chuyển • <code>Shift</code> chạy nhanh • <code>Space / E</code> chiêu • <code>1-4</code> biểu cảm.</li>
+            <li><b>48 Bản đồ biến đổi liên tục</b> mỗi 8–15s, 6 nhân vật tuổi thơ & 6 vật phẩm cổ điển. Điều khiển: <code>WASD / Mũi tên</code> di chuyển • <code>Shift</code> chạy nhanh • <code>Space / E</code> chiêu • <code>1-4</code> biểu cảm.</li>
           </ul>
         </li>
-        <li><b>Chơi PvP Online Miễn Phí 0đ:</b> Bấm <b>Tạo Phòng & Lấy Link Mời</b> rồi gửi link cho 1–4 người bạn — chạy mượt trên cả Wi-Fi và 4G!</li>
+        <li><b>🎵 Nhạc nền theo chế độ & Chơi Online 2–5 người:</b> Nhạc nền tự đổi theo Sảnh chờ / PvE / PvP / 4v1 (mặc định <b>30%</b>, chỉnh bằng thanh trượt góc trên). Bấm <b>Tạo Phòng & Lấy Link Mời</b> để chơi cùng bạn bè miễn phí!</li>
       </ul>
     </div>
   </div>
 
   <!-- MQTT over WSS + silent auto-WebRTC P2P upgrade (0 VND free, works over 4G & distant Wi-Fi!) -->
   <script src="https://cdn.jsdelivr.net/npm/mqtt/dist/mqtt.min.js" defer onerror="var s=document.createElement('script');s.src='https://unpkg.com/mqtt/dist/mqtt.min.js';document.head.appendChild(s);"></script>
-  <script src="js/config.js?v=11" defer></script>
-  <script src="js/constants.js?v=11" defer></script>
-  <script src="js/audio.js?v=11" defer></script>
-  <script src="js/maps.js?v=11" defer></script>
-  <script src="js/renderer.js?v=11" defer></script>
-  <script src="js/ai.js?v=11" defer></script>
-  <script src="js/ritual-data.js?v=11" defer></script>
-  <script src="js/ritual-engine.js?v=11" defer></script>
-  <script src="js/ritual-renderer.js?v=11" defer></script>
-  <script src="js/extras.js?v=11" defer></script>
-  <script src="js/net.js?v=11" defer></script>
-  <script src="js/game.js?v=11" defer></script>
+  <script src="js/config.js?v=12" defer></script>
+  <script src="js/constants.js?v=12" defer></script>
+  <script src="js/audio.js?v=12" defer></script>
+  <script src="js/maps.js?v=12" defer></script>
+  <script src="js/renderer.js?v=12" defer></script>
+  <script src="js/ai.js?v=12" defer></script>
+  <script src="js/ritual-data.js?v=12" defer></script>
+  <script src="js/ritual-engine.js?v=12" defer></script>
+  <script src="js/ritual-renderer.js?v=12" defer></script>
+  <script src="js/extras.js?v=12" defer></script>
+  <script src="js/net.js?v=12" defer></script>
+  <script src="js/game.js?v=12" defer></script>
 </body>
 </html>
