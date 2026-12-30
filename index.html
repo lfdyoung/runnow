@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Run Now — Đuổi Bắt Tuổi Thơ & Đêm Nghi Thức 4v1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css?v=8">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">🏃</div>
+      <div>
+        <h1 class="brand-title">Đuổi Bắt Tuổi Thơ</h1>
+        <div class="brand-sub">Run Now • 8 Bản Đồ Biến Đổi + Chế Độ Đêm Nghi Thức 4v1 • Online 2–5 Người 0đ</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="btn-sfx" class="icon-btn" title="Bật/tắt âm thanh">🔊 Hiệu ứng</button>
+      <button id="btn-bgm" class="icon-btn" title="Bật/tắt nhạc nền">🎵 Nhạc nền</button>
+      <button id="btn-touch-toggle" class="icon-btn hidden" title="Bật/tắt phím ảo">📱 Phím ảo</button>
+      <button id="btn-help" class="icon-btn">❓ Luật chơi</button>
+      <button id="btn-back-lobby" class="icon-btn hidden">🏠 Về sảnh</button>
+    </div>
+  </header>
+
+  <main class="app-wrap">
+    <!-- ==================== LOBBY SCREEN ==================== -->
+    <section id="screen-lobby">
+      <div class="lobby-tabs">
+        <button class="tab-btn active" data-play-type="pve">
+          <span class="tab-emoji">🤖</span>
+          <span>
+            <span class="tab-label">Chơi Với Máy (PvE)</span>
+            <span class="tab-desc">1v1, Sinh Tồn 1v3 & Đêm Nghi Thức 4v1</span>
+          </span>
+        </button>
+        <button class="tab-btn" data-play-type="local">
+          <span class="tab-emoji">👥</span>
+          <span>
+            <span class="tab-label">2 Người Chung Máy</span>
+            <span class="tab-desc">WASD vs Mũi Tên • Cực vui cùng bạn</span>
+          </span>
+        </button>
+        <button class="tab-btn" data-play-type="online">
+          <span class="tab-emoji">🌐</span>
+          <span>
+            <span class="tab-label">Chơi Online (2–5 Người)</span>
+            <span class="tab-desc">Gửi 1 link vào luôn • Thiếu người tự thêm Bot!</span>
+          </span>
+        </button>
+      </div>
+
+      <div class="lobby-grid">
+        <!-- LEFT CARD: CHARACTERS & NAME -->
+        <div class="card">
+          <h2 class="card-title">
+            <span id="left-card-heading">🎭 Chọn Nhân Vật Tuổi Thơ</span>
+            <span class="pill-badge" id="left-card-badge">6 nhân vật & tuyệt chiêu</span>
+          </h2>
+
+          <div id="local-picker-bar" class="picker-target-bar hidden">
+            <button id="pick-p1" class="chip-btn active">Đang chọn cho: Người 1 (WASD)</button>
+            <button id="pick-p2" class="chip-btn">Người 2 (Mũi tên)</button>
+          </div>
+
+          <div class="name-row">
+            <div class="field">
+              <label for="input-p1-name" id="label-p1-name">Tên của bạn</label>
+              <input id="input-p1-name" class="text-input" type="text" maxlength="14" value="Tí Lém">
+            </div>
+            <div class="field hidden" id="field-p2-name">
+              <label for="input-p2-name">Tên Người 2</label>
+              <input id="input-p2-name" class="text-input" type="text" maxlength="14" value="Bống Nhí">
+            </div>
+          </div>
+
+          <!-- CLASSIC 6 CHARACTERS -->
+          <div id="classic-char-panel">
+            <div id="char-grid" class="char-grid"></div>
+            <div id="char-detail" class="char-detail-box"></div>
+          </div>
+
+          <!-- 4v1 RITUAL CHARACTERS (4 RUNNER ROLES + 3 WARDENS) -->
+          <div id="ritual-char-panel" class="hidden">
+            <div class="ritual-section-label">
+              <span>🏃 Chọn Vai Trò Nếu Bạn Vào Phe Chạy (4 người)</span>
+              <span>Phối hợp nghi thức</span>
+            </div>
+            <div id="ritual-runner-grid" class="ritual-grid"></div>
+
+            <div class="ritual-section-label warden">
+              <span>👻 Chọn Ác Linh Nếu Bạn Được Chọn Ngẫu Nhiên Làm Người Đuổi</span>
+              <span>3 kỹ năng riêng</span>
+            </div>
+            <div id="ritual-warden-grid" class="ritual-grid wardens"></div>
+
+            <div id="ritual-char-detail" class="ritual-detail-box"></div>
+          </div>
+        </div>
+
+        <!-- RIGHT CARD: MODE / ONLINE LOBBY / START -->
+        <div class="card">
+          <h2 class="card-title">
+            <span id="right-card-heading">⚙️ Thiết Lập Trận Đấu</span>
+            <span class="pill-badge green" id="right-card-badge">Sẵn sàng</span>
+          </h2>
+
+          <!-- ONLINE PANEL (1-Click Invite Link + 2-5 Players Hybrid WSS/MQTT, $0 Free!) -->
+          <div id="panel-online" class="online-box hidden">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button id="btn-host-room" class="btn-secondary" style="flex:1; padding:10px 14px; font-size:0.95rem;">🚀 Tạo Phòng & Lấy Link Mời</button>
+              <button id="btn-disconnect" class="btn-outline hidden">Rời phòng</button>
+            </div>
+
+            <div id="host-code-box" class="room-code-display hidden">
+              <div>
+                <div style="font-size:0.72rem; color:#cfd8dc;">MÃ PHÒNG CỦA BẠN</div>
+                <div id="room-code-text" class="room-code-val">----</div>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button id="btn-copy-link" class="btn-secondary hidden">🔗 Copy Link Mời</button>
+                <button id="btn-copy-code" class="btn-outline">📋 Copy Mã</button>
+              </div>
+            </div>
+
+            <div id="join-room-section">
+              <div class="online-divider">hoặc nhập mã phòng bạn bè gửi</div>
+              <div class="join-row">
+                <input id="input-room-code" class="text-input" type="text" maxlength="8" placeholder="Nhập mã 4 số (VD: 4829)...">
+                <button id="btn-join-room" class="btn-secondary">🚪 Vào</button>
+              </div>
+            </div>
+
+            <div id="online-status" class="status-banner">Bấm "Tạo Phòng & Lấy Link Mời" rồi gửi link cho bạn (hỗ trợ 2–5 người, Wi-Fi hay 4G đều mượt!).</div>
+
+            <div id="online-roster" class="online-roster hidden"></div>
+          </div>
+
+          <!-- MATCH SETTINGS -->
+          <div id="match-settings">
+            <div class="setting-group">
+              <span class="setting-label">Thể thức chơi</span>
+              <div class="seg-row" id="seg-mode">
+                <button class="seg-btn active" data-val="classic">👑 Cổ Điển</button>
+                <button class="seg-btn" data-val="tagswap">🔥 Đổi Vai</button>
+                <button class="seg-btn" data-val="survival" id="btn-mode-survival">🐺 Sinh Tồn</button>
+                <button class="seg-btn ritual-tab" data-val="ritual" id="btn-mode-ritual">🕯️ Nghi Thức 4v1</button>
+              </div>
+              <div id="mode-hint" class="mode-hint"></div>
+            </div>
+
+            <!-- CLASSIC / SURVIVAL PVE OPTIONS -->
+            <div class="setting-group" id="group-pve-opts">
+              <span class="setting-label">Độ khó Bot & Vai trò của bạn</span>
+              <div class="seg-row" id="seg-diff" style="margin-bottom:6px;">
+                <button class="seg-btn" data-val="easy">😊 Dễ</button>
+                <button class="seg-btn active" data-val="normal">⚡ Vừa</button>
+                <button class="seg-btn" data-val="hard">🔥 Cao Thủ</button>
+              </div>
+              <div class="seg-row" id="seg-role">
+                <button class="seg-btn active" data-val="runner">🏃 Tôi Chạy Trước</button>
+                <button class="seg-btn" data-val="chaser">👑 Tôi Đuổi Trước</button>
+              </div>
+              <div class="seg-row hidden" id="seg-bots">
+                <button class="seg-btn active" data-val="2">🏃 1 vs 2 Bot Đuổi</button>
+                <button class="seg-btn" data-val="3">😱 1 vs 3 Bot Đuổi</button>
+              </div>
+            </div>
+
+            <!-- 4v1 RITUAL OPTIONS -->
+            <div class="setting-group hidden" id="group-ritual-opts">
+              <span class="setting-label">Bản đồ Đêm Nghi Thức (2.5D Sương Mù)</span>
+              <div class="seg-row" id="seg-ritual-map" style="margin-bottom:8px;">
+                <button class="seg-btn active" data-val="random">🎲 Ngẫu nhiên</button>
+                <button class="seg-btn" data-val="nha_co">🏚️ Nhà Cổ</button>
+                <button class="seg-btn" data-val="den_mieu">⛩️ Đền Miếu</button>
+              </div>
+              <div id="group-ritual-side">
+                <span class="setting-label">Chọn Người Đuổi (PvE — Online luôn Ngẫu Nhiên 100%)</span>
+                <div class="seg-row" id="seg-ritual-side">
+                  <button class="seg-btn active" data-val="random">🎲 Ngẫu Nhiên (1/5)</button>
+                  <button class="seg-btn" data-val="runner">🏃 Tập Phe Chạy</button>
+                  <button class="seg-btn" data-val="warden">👻 Tập Ác Linh</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-group" id="group-shift">
+              <span class="setting-label">Map biến đổi liên tục mỗi...</span>
+              <div class="seg-row" id="seg-shift">
+                <button class="seg-btn" data-val="8">⚡ 8 giây</button>
+                <button class="seg-btn active" data-val="11">🗺️ 11 giây</button>
+                <button class="seg-btn" data-val="15">🌿 15 giây</button>
+              </div>
+            </div>
+
+            <div class="setting-group" id="group-classic-extras" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <div>
+                <span class="setting-label">Kỹ năng nhân vật</span>
+                <div class="seg-row" id="seg-skills">
+                  <button class="seg-btn active" data-val="1">✨ BẬT</button>
+                  <button class="seg-btn" data-val="0">🚫 TẮT</button>
+                </div>
+              </div>
+              <div id="group-bo">
+                <span class="setting-label">Số hiệp thắng</span>
+                <div class="seg-row" id="seg-bo">
+                  <button class="seg-btn active" data-val="2">BO3 (Chạm 2)</button>
+                  <button class="seg-btn" data-val="3">BO5 (Chạm 3)</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button id="btn-start-game" class="btn-primary">🎮 BẮT ĐẦU ĐUỔI BẮT!</button>
+        </div>
+      </div>
+
+      <!-- 8 BIOME SHOWCASE -->
+      <div class="biome-strip" id="biome-strip"></div>
+    </section>
+
+    <!-- ==================== GAMEPLAY SCREEN ==================== -->
+    <section id="screen-game" class="hidden">
+      <!-- CLASSIC HUD -->
+      <div id="hud-classic" class="game-hud">
+        <div id="hud-p0" class="hud-player">
+          <div>
+            <div class="hud-pname"><span id="hud-p0-name">Người 1</span> <span id="hud-p0-role" class="hud-role">CHẠY</span></div>
+            <div id="hud-p0-skill" class="hud-skill-pill">⚡ [E] Sẵn sàng</div>
+          </div>
+          <div id="hud-p0-score" class="hud-score">0</div>
+        </div>
+
+        <div class="hud-center">
+          <div id="hud-map-name" class="hud-map-name">🏛️ Sân Đình Làng Quê</div>
+          <div class="hud-clock-row">
+            <span id="hud-timer">50s</span>
+            <span id="hud-round" style="font-size:0.8rem; color:#b0bec5;">Hiệp 1</span>
+            <span id="hud-ping" class="hidden" style="font-size:0.75rem; color:#69f0ae;">32ms</span>
+          </div>
+          <div class="shift-bar-bg"><div id="hud-shift-bar" class="shift-bar-fill"></div></div>
+        </div>
+
+        <div id="hud-p1" class="hud-player right">
+          <div>
+            <div class="hud-pname"><span id="hud-p1-name">Bot Xóm</span> <span id="hud-p1-role" class="hud-role">ĐUỔI</span></div>
+            <div id="hud-p1-skill" class="hud-skill-pill">Sẵn sàng</div>
+          </div>
+          <div id="hud-p1-score" class="hud-score">0</div>
+        </div>
+      </div>
+
+      <!-- 4v1 RITUAL HUD -->
+      <div id="hud-ritual" class="hud-ritual hidden">
+        <div class="hud-ritual-obj">
+          <div id="hud-r-obj" class="hud-ritual-obj-main">🕯️ Tế Đàn: 0 / 3</div>
+          <div id="hud-r-sub" class="hud-ritual-obj-sub">🏃 Đã thoát: 0/4 • Tìm đồ & làm nghi thức!</div>
+        </div>
+        <div class="hud-ritual-center">
+          <div id="hud-r-map" class="hud-map-name">🏚️ Ngôi Nhà Cổ Ba Gian</div>
+          <div class="hud-clock-row">
+            <span id="hud-r-timer">04:00</span>
+            <span id="hud-r-phase" style="font-size:0.78rem; color:#ce93d8;">Nghi Thức</span>
+            <span id="hud-r-ping" class="hidden" style="font-size:0.74rem; color:#69f0ae;">30ms</span>
+          </div>
+        </div>
+        <div id="hud-r-squad" class="hud-ritual-squad"></div>
+      </div>
+
+      <div class="canvas-frame">
+        <canvas id="game-canvas" width="1012" height="660"></canvas>
+      </div>
+
+      <div class="game-footer">
+        <div class="emote-bar" id="emote-bar"></div>
+        <div class="controls-legend" id="controls-legend">
+          Di chuyển: <b>WASD / Mũi tên</b> • Chạy nhanh: <b>Shift</b> • Chiêu: <b>Space / E</b> • Biểu cảm: <b>1-4</b>
+        </div>
+      </div>
+
+      <!-- Mobile / Virtual Touch Controls -->
+      <div id="touch-controls" class="touch-controls hidden">
+        <div class="dpad-grid" id="dpad-p0">
+          <div></div><button class="touch-btn" data-t="0" data-k="u">▲</button><div></div>
+          <button class="touch-btn" data-t="0" data-k="l">◀</button><div></div><button class="touch-btn" data-t="0" data-k="r">▶</button>
+          <div></div><button class="touch-btn" data-t="0" data-k="d">▼</button><div></div>
+        </div>
+        <div class="touch-actions">
+          <button class="touch-action-btn" data-t="0" data-k="sprint">🏃<br>Nhanh</button>
+          <button class="touch-action-btn interact hidden" id="btn-touch-interact" data-t="0" data-k="interact">🕯️<br>Tương tác</button>
+          <button class="touch-action-btn skill" data-t="0" data-k="skill">✨<br>Chiêu</button>
+          <button class="touch-action-btn item hidden" id="btn-touch-sub" data-t="0" data-k="sub">🧿<br>Đạo cụ</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== ROUND / MATCH RESULT MODAL ==================== -->
+  <div id="modal-result" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 id="res-title" class="result-title">🏆 Thắng Hiệp!</h2>
+      <p id="res-sub" class="result-sub">Quá đỉnh!</p>
+      <div class="stat-grid">
+        <div class="stat-box"><div id="stat-maps" class="stat-val">4</div><div id="stat-lbl-1" class="stat-lbl">Map đã qua</div></div>
+        <div class="stat-box"><div id="stat-dodges" class="stat-val">2</div><div id="stat-lbl-2" class="stat-lbl">Pha Lách Đỉnh</div></div>
+        <div class="stat-box"><div id="stat-items" class="stat-val">5</div><div id="stat-lbl-3" class="stat-lbl">Vật phẩm nhặt</div></div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-next-round" class="btn-primary">🔄 Hiệp Tiếp Theo (Đổi Vai)</button>
+        <button id="btn-result-lobby" class="btn-outline">🏠 Về Sảnh</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== HELP / GUIDE MODAL ==================== -->
+  <div id="modal-help" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 class="card-title" style="margin-bottom:8px;">
+        <span>📖 Luật Chơi & Mẹo Đuổi Bắt</span>
+        <button id="btn-close-help" class="btn-outline">Đóng ✕</button>
+      </h2>
+      <ul class="help-list">
+        <li><b>🕯️ Chế độ MỚI — Đêm Nghi Thức 4v1 (Kiểu Home Sweet Home: Survive 2.5D):</b>
+          <ul>
+            <li><b>5 người (4 Người Chạy vs 1 Ác Linh):</b> Người làm Ác Linh được <b>chọn ngẫu nhiên</b> đầu trận! Hỗ trợ cả PvE lẫn Online 2–5 người (thiếu người tự điền Bot).</li>
+            <li><b>Phe Chạy:</b> Khám phá bản đồ lớn 56×38 có sương mù, bấm <code>F</code> mở khóa <b>Rương Cổ</b> & làm <b>Nghi Thức</b> qua <b>Minigame 3 Vòng Xanh</b> (ấn nhanh <code>Q</code> / <code>Space</code> / Click khi chấm sáng chạy vào vùng xanh để tăng tiến độ cực nhanh — ấn trượt sẽ phát tiếng động lộ vị trí!). Hoàn thành <b>3 Tế Đàn</b> để mở khóa <b>2 Cổng Thoát Hiểm</b>! Dùng <code>E</code> tung chiêu vai trò, <code>Q / Space / Click</code> dùng đạo cụ chống trả, giữ <code>F</code> cứu đồng đội gục ngã!</li>
+            <li><b>Phe Đuổi (3 Ác Linh riêng biệt):</b> 👻 <i>Cô Hồn Áo Trắng</i> (xuyên tường & hét lộ vị trí), 👹 <i>Ông Kẹ</i> (đặt bẫy chạc ma & hồn nhãn), 🏮 <i>Ma Trơi</i> (bắn cầu lửa & tắt đèn toàn bản đồ). Dùng <code>Space / Click</code> tấn công, <code>E</code> & <code>R</code> tung 2 kỹ năng riêng, giữ <code>F</code> cạnh người gục để phong ấn nhanh!</li>
+          </ul>
+        </li>
+        <li><b>Đuổi Bắt Tuổi Thơ (Cổ Điển / Đổi Vai / Sinh Tồn):</b>
+          <ul>
+            <li><b>8 Bản đồ biến đổi liên tục</b> mỗi 8–15s có khung nét đứt báo trước 2.8s.</li>
+            <li><b>Địa hình & 6 Vật phẩm:</b> 🌿 Bụi ẩn thân, 💧 Vũng bùn, 🟠 Tấm nhún, 🩴 Dép Tổ Ong, 🍌 Vỏ Chuối, 💨 Khói Rơm, 🛡️ Khiên Lá Chuối, 🧋 Trà Đá, 🌀 Cổng Dịch Chuyển.</li>
+            <li><b>Điều khiển Cổ Điển:</b> <code>WASD / Mũi tên</code> di chuyển • <code>Shift</code> chạy nhanh • <code>Space / E</code> chiêu • <code>1-4</code> biểu cảm.</li>
+          </ul>
+        </li>
+        <li><b>Chơi PvP Online Miễn Phí 0đ:</b> Bấm <b>Tạo Phòng & Lấy Link Mời</b> rồi gửi link cho 1–4 người bạn — chạy mượt trên cả Wi-Fi và 4G!</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- MQTT over WSS + silent auto-WebRTC P2P upgrade (0 VND free, works over 4G & distant Wi-Fi!) -->
+  <script src="https://cdn.jsdelivr.net/npm/mqtt/dist/mqtt.min.js" defer onerror="var s=document.createElement('script');s.src='https://unpkg.com/mqtt/dist/mqtt.min.js';document.head.appendChild(s);"></script>
+  <script src="js/config.js?v=8" defer></script>
+  <script src="js/constants.js?v=8" defer></script>
+  <script src="js/audio.js?v=8" defer></script>
+  <script src="js/maps.js?v=8" defer></script>
+  <script src="js/renderer.js?v=8" defer></script>
+  <script src="js/ai.js?v=8" defer></script>
+  <script src="js/ritual-data.js?v=8" defer></script>
+  <script src="js/ritual-engine.js?v=8" defer></script>
+  <script src="js/ritual-renderer.js?v=8" defer></script>
+  <script src="js/net.js?v=8" defer></script>
+  <script src="js/game.js?v=8" defer></script>
+</body>
+</html>
