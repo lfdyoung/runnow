@@ -88,15 +88,23 @@
 
     // ==================== UI INITIALIZATION ====================
     initUI() {
-      // Biome showcase strip
+      // Biome showcase strip (show 8 iconic base scenes + summary of 40 extra weather/layout variants!)
       const strip = $('biome-strip');
-      RN.Maps.BIOMES.forEach(b => {
+      const baseBiomes = RN.Maps.BIOMES.slice(0, 8);
+      baseBiomes.forEach(b => {
         const el = document.createElement('div');
         el.className = 'biome-pill';
         el.textContent = `${b.icon} ${b.name}`;
         el.title = b.subtitle;
         strip.appendChild(el);
       });
+      if (RN.Maps.BIOMES.length > 8) {
+        const extra = document.createElement('div');
+        extra.className = 'biome-pill';
+        extra.style.borderColor = '#ffca28';
+        extra.textContent = `✨ +${RN.Maps.BIOMES.length - 8} Biến Thể (${RN.Maps.BIOMES.length} Map Cổ Điển!)`;
+        strip.appendChild(extra);
+      }
 
       // Emote buttons in game footer
       const emoteBar = $('emote-bar');
@@ -111,6 +119,7 @@
       // Character selection grid
       this.buildCharGrid();
       this.buildRitualCharGrids();
+      this.buildRitualMapPicker();
 
       // Top bar actions
       $('btn-sfx').onclick = () => {
@@ -130,6 +139,17 @@
       $('btn-touch-toggle').onclick = () => {
         $('touch-controls').classList.toggle('hidden');
       };
+      if ($('btn-switch-ritual-map')) {
+        $('btn-switch-ritual-map').onclick = () => {
+          if (!this.inGame || !this.isRitualActive()) return;
+          if (this.playType === 'online' && this.netRole !== 'host') return;
+          RN.Audio.play('shift');
+          const prev = this.settings.ritualMap;
+          this.settings.ritualMap = 'random';
+          this.startRitualMatch();
+          this.settings.ritualMap = prev;
+        };
+      }
       $('btn-back-lobby').onclick = () => this.returnToLobby();
       $('btn-result-lobby').onclick = () => this.returnToLobby();
       $('btn-next-round').onclick = () => this.handleNextRoundClick();
@@ -180,7 +200,6 @@
       this.bindSeg('seg-shift', (val) => { this.settings.shiftSec = parseInt(val, 10); this.syncOnlineLobby(); });
       this.bindSeg('seg-skills', (val) => { this.settings.skills = val === '1'; this.syncOnlineLobby(); });
       this.bindSeg('seg-bo', (val) => { this.settings.boTarget = parseInt(val, 10); this.syncOnlineLobby(); });
-      this.bindSeg('seg-ritual-map', (val) => { this.settings.ritualMap = val; this.syncOnlineLobby(); });
       this.bindSeg('seg-ritual-side', (val) => { this.settings.ritualSide = val; });
 
       // Canvas click action in 4v1 Ritual mode (hit Skill Check if active, else aim & attack / use gear!)
@@ -477,6 +496,82 @@
       });
 
       this.refreshRitualCharSelection('runner');
+    }
+
+    buildRitualMapPicker() {
+      const D = RN.RitualData;
+      const select = $('select-ritual-arch');
+      const randomBtn = $('btn-ritual-map-random');
+      if (!select || !D || !D.MAPS) return;
+
+      this.ritualMapFilter = 'all';
+      if (D.ARCHETYPES) {
+        select.innerHTML = `<option value="all">📍 Tất cả ${D.ARCHETYPES.length} Khu Vực (${D.MAPS.length} Map)</option>` +
+          D.ARCHETYPES.map(a => `<option value="${a.arch}">${a.icon} ${a.name} (4 thời tiết)</option>`).join('');
+      }
+      select.onchange = () => {
+        this.ritualMapFilter = select.value;
+        this.renderRitualMapGrid();
+      };
+      if (randomBtn) {
+        randomBtn.onclick = () => {
+          RN.Audio.play('click');
+          this.settings.ritualMap = 'random';
+          this.refreshRitualMapSelection();
+          this.syncOnlineLobby();
+        };
+      }
+      this.renderRitualMapGrid();
+    }
+
+    renderRitualMapGrid() {
+      const D = RN.RitualData;
+      const grid = $('ritual-map-grid');
+      if (!grid || !D || !D.MAPS) return;
+      const filter = this.ritualMapFilter || 'all';
+      const list = filter === 'all' ? D.MAPS : D.MAPS.filter(m => m.arch === filter);
+      grid.innerHTML = '';
+      list.forEach(m => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ritual-map-card' + (this.settings.ritualMap === m.id ? ' selected' : '');
+        btn.dataset.mapId = m.id;
+        btn.title = `${m.name} — ${m.subtitle}`;
+        btn.innerHTML = `
+          <span class="rm-icon">${m.icon}</span>
+          <span class="rm-info">
+            <div class="rm-name">${m.shortName || m.name}</div>
+            <div class="rm-meta">${m.weatherBadge || '🌫️ Sương Mù'} • 2 Tầng</div>
+          </span>
+        `;
+        btn.onclick = () => {
+          RN.Audio.play('click');
+          this.settings.ritualMap = m.id;
+          this.refreshRitualMapSelection();
+          this.syncOnlineLobby();
+        };
+        grid.appendChild(btn);
+      });
+      this.refreshRitualMapSelection();
+    }
+
+    refreshRitualMapSelection() {
+      const D = RN.RitualData;
+      const sel = this.settings.ritualMap || 'random';
+      const randomBtn = $('btn-ritual-map-random');
+      if (randomBtn) randomBtn.classList.toggle('active', sel === 'random');
+      document.querySelectorAll('#ritual-map-grid .ritual-map-card').forEach(card => {
+        card.classList.toggle('selected', card.dataset.mapId === sel);
+      });
+      const badge = $('ritual-map-selected-label');
+      if (badge && D && D.MAPS) {
+        if (sel === 'random') {
+          badge.textContent = `🎲 Ngẫu nhiên (${D.MAPS.length} Map)`;
+        } else {
+          const m = D.MAPS.find(x => x.id === sel);
+          badge.textContent = m ? `${m.icon} ${m.shortName || m.name}` : sel;
+        }
+      }
     }
 
     refreshRitualCharSelection(focusKind) {
@@ -893,7 +988,7 @@
             $('seg-shift').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', parseInt(b.dataset.val, 10) === this.settings.shiftSec));
             $('seg-skills').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', (b.dataset.val === '1') === this.settings.skills));
             $('seg-bo').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', parseInt(b.dataset.val, 10) === this.settings.boTarget));
-            $('seg-ritual-map').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === this.settings.ritualMap));
+            this.refreshRitualMapSelection();
             $('seg-diff').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === this.settings.difficulty));
           }
           this.refreshOnlineRoster();
@@ -1181,6 +1276,10 @@
       $('screen-game').classList.remove('hidden');
       $('btn-back-lobby').classList.remove('hidden');
       $('btn-touch-toggle').classList.remove('hidden');
+      if ($('btn-switch-ritual-map')) {
+        const canSwitch = isRitual && (this.playType !== 'online' || this.netRole === 'host');
+        $('btn-switch-ritual-map').classList.toggle('hidden', !canSwitch);
+      }
       $('modal-result').classList.add('hidden');
       $('hud-ping').classList.toggle('hidden', this.playType !== 'online');
       if ($('hud-r-ping')) $('hud-r-ping').classList.toggle('hidden', this.playType !== 'online');
@@ -1209,6 +1308,7 @@
       $('screen-lobby').classList.remove('hidden');
       $('btn-back-lobby').classList.add('hidden');
       $('btn-touch-toggle').classList.add('hidden');
+      if ($('btn-switch-ritual-map')) $('btn-switch-ritual-map').classList.add('hidden');
       this.refreshLobbyUI();
     }
 
@@ -1543,50 +1643,56 @@
 
     // ==================== MAIN LOOP ====================
     loop(ts) {
-      const dt = Math.min((ts - this.lastFrame) / 1000 || 0.016, 0.05);
-      this.lastFrame = ts;
-      this.clock += dt;
+      requestAnimationFrame((t) => this.loop(t));
+      try {
+        const dt = Math.min((ts - this.lastFrame) / 1000 || 0.016, 0.05);
+        this.lastFrame = ts;
+        this.clock += dt;
 
-      if (!this.inGame) {
-        // Animate live character portraits in lobby!
-        if (this.settings.mode === 'ritual') {
-          for (const rp of this.ritualPortraits) {
-            RN.RitualRenderer.renderRitualPortrait(rp.canvas, rp.kind, rp.id, this.clock);
+        if (!this.inGame) {
+          // Animate live character portraits in lobby!
+          if (this.settings.mode === 'ritual') {
+            for (const rp of this.ritualPortraits) {
+              RN.RitualRenderer.renderRitualPortrait(rp.canvas, rp.kind, rp.id, this.clock);
+            }
+          } else {
+            for (const pc of this.portraitCanvases) {
+              RN.Renderer.renderPortrait(pc.canvas, pc.charId, this.clock);
+            }
           }
-        } else {
-          for (const pc of this.portraitCanvases) {
-            RN.Renderer.renderPortrait(pc.canvas, pc.charId, this.clock);
+        } else if (this.isRitualActive()) {
+          const inp = this.readRitualInput();
+          if (this.playType === 'online' && this.netRole === 'client') {
+            this.ritualEngine.updateClient(dt, inp);
+          } else {
+            this.ritualEngine.updateHostOrLocal(dt, inp, this.playType === 'online' && this.netRole === 'host');
+          }
+          this.ritualRenderer.render(this.ctx, this.ritualEngine, this.clock, dt);
+          this.hudAccum += dt;
+          if (this.hudAccum >= 0.12) {
+            this.hudAccum = 0;
+            this.updateRitualHUD();
+          }
+        } else if (this.state) {
+          if (this.playType === 'online' && this.netRole === 'client') {
+            this.updateClient(dt);
+          } else {
+            this.updateHostOrLocal(dt);
+          }
+          const viewerIdx = (this.playType === 'online' && this.netRole === 'client') ? 1 : 0;
+          this.renderer.render(this.ctx, this.state, viewerIdx, this.clock, dt);
+          this.hudAccum += dt;
+          if (this.hudAccum >= 0.1) {
+            this.hudAccum = 0;
+            this.updateHUD();
           }
         }
-      } else if (this.isRitualActive()) {
-        const inp = this.readRitualInput();
-        if (this.playType === 'online' && this.netRole === 'client') {
-          this.ritualEngine.updateClient(dt, inp);
-        } else {
-          this.ritualEngine.updateHostOrLocal(dt, inp, this.playType === 'online' && this.netRole === 'host');
-        }
-        this.ritualRenderer.render(this.ctx, this.ritualEngine, this.clock, dt);
-        this.hudAccum += dt;
-        if (this.hudAccum >= 0.12) {
-          this.hudAccum = 0;
-          this.updateRitualHUD();
-        }
-      } else if (this.state) {
-        if (this.playType === 'online' && this.netRole === 'client') {
-          this.updateClient(dt);
-        } else {
-          this.updateHostOrLocal(dt);
-        }
-        const viewerIdx = (this.playType === 'online' && this.netRole === 'client') ? 1 : 0;
-        this.renderer.render(this.ctx, this.state, viewerIdx, this.clock, dt);
-        this.hudAccum += dt;
-        if (this.hudAccum >= 0.1) {
-          this.hudAccum = 0;
-          this.updateHUD();
+      } catch (err) {
+        if (!this._lastLoopErr || Date.now() - this._lastLoopErr > 2000) {
+          this._lastLoopErr = Date.now();
+          console.error('[RunNow loop error]', err);
         }
       }
-
-      requestAnimationFrame((t) => this.loop(t));
     }
 
     updateClient(dt) {

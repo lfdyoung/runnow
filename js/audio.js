@@ -222,9 +222,26 @@
           this.noise(0.10, 0.06, 2200);
           break;
         case 'ghost_scream':
-          this.tone(680, 0.42, 'sawtooth', 0.09, 260);
-          this.tone(520, 0.46, 'sine', 0.11, 920, 0.05);
-          this.noise(0.38, 0.11, 1400);
+          this.tone(740, 0.48, 'sawtooth', 0.095, 230);
+          this.tone(540, 0.54, 'sine', 0.12, 980, 0.04);
+          this.tone(290, 0.45, 'sawtooth', 0.08, 120, 0.12);
+          this.noise(0.42, 0.13, 1500);
+          break;
+        case 'closet_scare':
+          this.noise(0.32, 0.22, 1900, 0);
+          this.tone(130, 0.42, 'sawtooth', 0.16, 55, 0);
+          this.tone(622.25, 0.44, 'sawtooth', 0.12, 311, 0.02);
+          this.tone(659.25, 0.44, 'square', 0.08, 293, 0.03);
+          break;
+        case 'horror_sting':
+          this.tone(92.5, 0.72, 'sawtooth', 0.11, 61.7, 0);
+          this.tone(98.0, 0.72, 'sine', 0.12, 65.4, 0.02);
+          this.noise(0.45, 0.10, 520, 0.05);
+          break;
+        case 'thunder':
+          this.noise(0.65, 0.15, 220, 0.05);
+          this.tone(72, 0.55, 'sine', 0.13, 38, 0.06);
+          this.noise(0.48, 0.10, 140, 0.35);
           break;
         case 'gate_open':
           this.tone(110, 0.85, 'sine', 0.18, 82.4);

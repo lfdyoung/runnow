@@ -23,6 +23,7 @@
       this.remoteInputs = {}; // slot -> { x, y, vx, vy, fx, fy, mv, st, fg, interact, attack, s1, s2, item, hasData }
       this.explored = null;   // [floor0Grid, floor1Grid] 2D Uint8Array for Fog-of-War minimap exploration
       this.skillCheck = this.createEmptySkillCheck();
+      this.lastMapIdx = -1;
     }
 
     getGrid(floor) {
@@ -229,7 +230,7 @@
 
       const fl = p.floor || 0;
       const deltaMap = {
-        chest: { great: 0.15, good: 0.09, miss: -0.10 },
+        chest: { great: 0.125, good: 0.075, miss: -0.10 }, // +20% slower chest opening
         altar: { great: 0.11, good: 0.065, miss: -0.10 },
         gate:  { great: 0.15, good: 0.09, miss: -0.10 }
       };
@@ -243,8 +244,8 @@
           this.emitCallout(p.x, p.y - 0.65, '💥 TRƯỢT! LỘ VỊ TRÍ!', '#ff5252', isOnlineHost, fl);
           this.emitShake(5, isOnlineHost);
         } else {
-          this.emitBurst(obj.x, obj.y, outcome === 'great' ? '#69f0ae' : '#ffd54f', outcome === 'great' ? 14 : 8, isOnlineHost, fl);
-          this.emitCallout(p.x, p.y - 0.65, outcome === 'great' ? '✨ GREAT! +15%' : '✓ GOOD! +9%', '#69f0ae', isOnlineHost, fl);
+          this.emitBurst(obj.x, obj.y, outcome === 'great' ? '#69f0ae' : '#ffd54f', outcome === 'great' ? 14 : 8, isOnlineHost, fl, 'spark');
+          this.emitCallout(p.x, p.y - 0.65, outcome === 'great' ? '✨ GREAT! +12.5%' : '✓ GOOD! +7.5%', '#69f0ae', isOnlineHost, fl);
         }
         if (obj.progress >= 1) this.completeChestOpen(p, obj, isOnlineHost);
       } else if (kind === 'altar' && !obj.done) {
@@ -289,9 +290,16 @@
         humanRoster = []    // [{ peerId, name, roleId, wardenId, isHost }]
       } = opts || {};
 
-      const mapIdx = mapChoice === 'random'
-        ? Math.floor(Math.random() * D.MAPS.length)
-        : Math.max(0, D.MAPS.findIndex(m => m.id === mapChoice));
+      let mapIdx;
+      if (mapChoice === 'random') {
+        mapIdx = Math.floor(Math.random() * D.MAPS.length);
+        if (D.MAPS.length > 1 && mapIdx === this.lastMapIdx) {
+          mapIdx = (mapIdx + 1 + Math.floor(Math.random() * (D.MAPS.length - 1))) % D.MAPS.length;
+        }
+      } else {
+        mapIdx = Math.max(0, D.MAPS.findIndex(m => m.id === mapChoice));
+      }
+      this.lastMapIdx = mapIdx;
       const seed = (Math.random() * 1e9) | 0;
       const map = D.generateMap(mapIdx, seed);
 
@@ -419,13 +427,18 @@
         escapedCount: 0,
         deadCount: 0,
         blackoutTimer: 0,
-        traps: [],        // Ông Kẹ traps: { id, x, y, life, triggered }
-        projectiles: [],  // Bùa / Pháo / Cầu lửa: { id, kind, owner, x, y, vx, vy, life, color }
-        wards: [],        // Pháp Sư circles: { x, y, radius, life, maxLife }
-        noisePings: [],   // { x, y, life, maxLife, color, label }
+        traps: [],        // Ông Kẹ traps: { id, x, y, life, triggered, floor }
+        projectiles: [],  // Bùa / Pháo / Cầu lửa: { id, kind, owner, x, y, vx, vy, life, color, floor }
+        wards: [],        // Pháp Sư circles: { x, y, radius, life, maxLife, floor }
+        noisePings: [],   // { x, y, life, maxLife, color, label, floor }
         rings: [],
         particles: [],
         callouts: [],
+        skillFx: [],      // Rich animated skill & attack overlays
+        horrorFlash: 0,   // Brief jump-scare / terror flash (0..1)
+        horrorKind: '',
+        lightning: 0,     // Storm map lightning illumination (0..1)
+        lightningTimer: 5.5 + Math.random() * 7.5,
         shake: 0,
         tension: 0,
         camX: viewer ? viewer.x * C.TILE : (C.COLS * C.TILE) / 2,
@@ -644,10 +657,12 @@
           this.exitCloset(v, isOnlineHost, true);
           v.stunTimer = Math.max(v.stunTimer, 0.85);
           v.revealedTimer = Math.max(v.revealedTimer, 4.5);
-          this.playSfxAndSync('ghost_scream', isOnlineHost);
+          this.playSfxAndSync('closet_scare', isOnlineHost);
+          this.emitHorrorFlash(1.0, 'closet', isOnlineHost);
+          this.emitSkillFx({ kind: 'claw_slash', x: cl.x, y: cl.y, ang: Math.atan2(w.facingY || 1, w.facingX || 0), color: '#ff1744', life: 0.42, maxLife: 0.42, floor: cl.floor }, isOnlineHost);
           this.damageRunner(v, 52, '😱 BỊ LÔI KHỎI TỦ! -52 HP!', isOnlineHost);
-          this.emitPing(cl.x, cl.y, '#ff1744', '🚪 BẮT TRONG TỦ!', isOnlineHost, cl.floor);
-          this.emitShake(10, isOnlineHost);
+          this.emitPing(cl.x, cl.y, '#ff1744', `🚪 BẮT TRONG TỦ (T${cl.floor + 1})!`, isOnlineHost, cl.floor);
+          this.emitShake(12, isOnlineHost);
           return true;
         }
         cl.occupant = -1;
@@ -815,8 +830,13 @@
       if (msg.sfx) RN.Audio.play(msg.sfx);
       if (msg.callout) this.addCallout(msg.callout.x, msg.callout.y, msg.callout.text, msg.callout.color, msg.callout.floor);
       if (msg.ring) st.rings.push(msg.ring);
-      if (msg.burst) this.spawnBurst(msg.burst.x, msg.burst.y, msg.burst.color, msg.burst.n, msg.burst.floor);
+      if (msg.burst) this.spawnBurst(msg.burst.x, msg.burst.y, msg.burst.color, msg.burst.n, msg.burst.floor, msg.burst.kind);
       if (msg.ping) st.noisePings.push(msg.ping);
+      if (msg.skillFx) st.skillFx.push(msg.skillFx);
+      if (msg.horrorFlash) {
+        st.horrorFlash = Math.max(st.horrorFlash || 0, msg.horrorFlash.val || 0.8);
+        st.horrorKind = msg.horrorFlash.kind || 'hit';
+      }
       if (msg.shake) st.shake = Math.max(st.shake, msg.shake);
     }
 
@@ -1016,12 +1036,25 @@
         }
       }
 
-      // Count escaped / dead runners & check match end
-      let escaped = 0, dead = 0;
+      // Count escaped / dead / alive / captured runners & check match end
+      let escaped = 0, dead = 0, alive = 0, captured = 0;
       for (const p of st.players) {
         if (p.isWarden) continue;
         if (p.status === 'escaped') escaped++;
         else if (p.status === 'dead') dead++;
+        else if (p.status === 'alive') alive++;
+        else if (p.status === 'captured') captured++;
+      }
+      // If NO living teammate remains to rescue and at least 1 runner is captured -> end match immediately!
+      if (alive === 0 && captured > 0) {
+        for (const p of st.players) {
+          if (!p.isWarden && (p.status === 'captured' || p.status === 'downed')) {
+            p.status = 'dead';
+            p.captureCount = this.C.MAX_CAPTURES;
+            p.captureTimer = 0;
+            dead++;
+          }
+        }
       }
       st.escapedCount = escaped;
       st.deadCount = dead;
@@ -1440,8 +1473,24 @@
         const sp = this.computeMoveSpeed(p, canSprint, inp.speedFactor);
         this.movePlayer(p, inp.dx * sp * dt, inp.dy * sp * dt, false);
         p.animTime += dt * (canSprint ? 1.35 : 1.0);
-        if (canSprint && Math.random() < 0.25) {
-          this.spawnParticle(p.x, p.y + 0.2, -inp.dx * 0.6, -inp.dy * 0.6, 'rgba(200,210,220,0.6)', 2.8, 0.28, p.floor);
+        const grid = this.getGrid(p.floor);
+        const gx = RN.clamp(Math.floor(p.x), 0, C.COLS - 1);
+        const gy = RN.clamp(Math.floor(p.y), 0, C.ROWS - 1);
+        const tile = grid && grid[gy] ? grid[gy][gx] : 0;
+        if (p.isWarden) {
+          if (Math.random() < (canSprint ? 0.45 : 0.25)) {
+            this.spawnParticle(p.x + (Math.random() - 0.5) * 0.3, p.y + 0.22, -inp.dx * 0.4, -inp.dy * 0.4 - 0.4, 'rgba(30,0,10,0.65)', 3.6, 0.42, p.floor, 'smoke');
+          }
+        } else if (tile === this.T.MUD && Math.random() < 0.36) {
+          this.spawnParticle(p.x, p.y + 0.22, (Math.random() - 0.5) * 1.4, -1.1, 'rgba(130, 175, 195, 0.65)', 2.8, 0.3, p.floor, 'dot');
+        } else if (canSprint && Math.random() < 0.38) {
+          const dustCol = tile === this.T.WOOD ? 'rgba(205,175,140,0.52)' : 'rgba(210,215,225,0.52)';
+          this.spawnParticle(p.x, p.y + 0.22, -inp.dx * 0.8 + (Math.random() - 0.5) * 0.5, -inp.dy * 0.8 - 0.2, dustCol, 3.0, 0.32, p.floor, 'dot');
+        } else if (Math.random() < 0.12) {
+          this.spawnParticle(p.x, p.y + 0.24, -inp.dx * 0.3, -inp.dy * 0.3, 'rgba(195,195,205,0.34)', 2.1, 0.24, p.floor, 'dot');
+        }
+        if (!p.isWarden && p.hp > 0 && p.hp < p.maxHp * 0.5 && Math.random() < 0.16) {
+          this.spawnParticle(p.x + (Math.random() - 0.5) * 0.2, p.y + 0.18, (Math.random() - 0.5) * 0.4, 0.3, 'rgba(210, 18, 35, 0.85)', 2.5, 0.55, p.floor, 'blood');
         }
       }
 
@@ -1738,9 +1787,25 @@
         this.emitCallout(target.x, target.y - 0.75, `💀 BỊ BẮT LẦN 2 — HỒN TAN!`, '#ff5252', isOnlineHost, fl);
         this.emitShake(11, isOnlineHost);
       } else {
-        // 1st capture -> Trapped in spirit chains, teammates can rescue!
+        // 1st capture -> Trapped in spirit chains, teammates can rescue — UNLESS no alive teammate remains!
         target.status = 'captured';
         target.captureTimer = C.CAPTURE_SURVIVE_TIME;
+        const anyAliveLeft = this.state.players.some(p => !p.isWarden && p.status === 'alive');
+        if (!anyAliveLeft) {
+          for (const p of this.state.players) {
+            if (!p.isWarden && (p.status === 'captured' || p.status === 'downed')) {
+              p.status = 'dead';
+              p.captureCount = C.MAX_CAPTURES;
+              p.captureTimer = 0;
+            }
+          }
+          this.playSfxAndSync('banish', isOnlineHost);
+          this.emitBurst(target.x, target.y, '#ff1744', 32, isOnlineHost, fl, 'blood');
+          this.emitRing(target.x, target.y, 0.2, 3.6, '#ff1744', 0.55, isOnlineHost, fl);
+          this.emitCallout(target.x, target.y - 0.85, '💀 NGƯỜI CUỐI BỊ BẮT — HẾT ĐỒNG ĐỘI CỨU!', '#ff1744', isOnlineHost, fl);
+          this.emitShake(12, isOnlineHost);
+          return;
+        }
         this.playSfxAndSync('trap_snap', isOnlineHost);
         this.emitBurst(target.x, target.y, '#ff7043', 26, isOnlineHost, fl);
         this.emitRing(target.x, target.y, 0.2, 3.0, '#ff7043', 0.5, isOnlineHost, fl);
@@ -1883,21 +1948,33 @@
     performWardenAttack(w, isOnlineHost) {
       if (!w || !w.isWarden || w.attackCd > 0 || w.stunTimer > 0 || w.banishedTimer > 0) return;
       const st = this.state;
-      const fl = w.floor || 0;
+      const wfl = w.floor || 0;
       const wDef = this.D.WARDEN_BY_ID[w.wardenId] || this.D.WARDENS[0];
       w.attackCd = st.endgame ? wDef.attackCd * 0.90 : wDef.attackCd;
-      w.attackAnim = 0.34;
+      w.attackAnim = 0.36;
       this.playSfxAndSync('slash', isOnlineHost);
-      this.emitRing(w.x + w.facingX * 0.65, w.y + w.facingY * 0.65, 0.25, wDef.attackRange * 0.85, '#ff5252', 0.25, isOnlineHost, fl);
 
-      // Lunge slightly forward
       const flen = Math.hypot(w.facingX, w.facingY) || 1;
       const fx = w.facingX / flen, fy = w.facingY / flen;
+      const ang = Math.atan2(fy, fx);
+      this.emitRing(w.x + fx * 0.65, w.y + fy * 0.65, 0.25, wDef.attackRange * 0.85, '#ff1744', 0.26, isOnlineHost, wfl);
+      this.emitSkillFx({
+        kind: 'claw_slash',
+        x: w.x + fx * 0.5,
+        y: w.y + fy * 0.5,
+        ang,
+        color: wDef.id === 'ma_troi' ? '#76ff03' : '#ff1744',
+        life: 0.34,
+        maxLife: 0.34,
+        floor: wfl
+      }, isOnlineHost);
+
+      // Lunge slightly forward
       this.movePlayer(w, fx * 0.32, fy * 0.32, false);
 
       let hitAny = false;
       for (const r of st.players) {
-        if (r.isWarden || r.status !== 'alive' || r.inCloset >= 0 || (r.floor || 0) !== fl) continue;
+        if (r.isWarden || r.status !== 'alive' || r.inCloset >= 0 || (r.floor || 0) !== wfl) continue;
         const dx = r.x - w.x, dy = r.y - w.y;
         const dist = Math.hypot(dx, dy);
         if (dist <= wDef.attackRange) {
@@ -1905,7 +1982,10 @@
           if (dot > -0.15 || dist < 0.95) {
             hitAny = true;
             this.damageRunner(r, wDef.attackDmg, `🩸 -${wDef.attackDmg} HP!`, isOnlineHost);
-            // Push runner slightly & give adrenaline burst so chases stay dynamic!
+            if (r.index === st.mySlot) {
+              st.horrorFlash = Math.max(st.horrorFlash, 0.72);
+              st.horrorKind = 'hit';
+            }
             if (r.status === 'alive') {
               r.boostTimer = Math.max(r.boostTimer, 1.35);
               r.dashVx = (dx / (dist || 1)) * 6.8;
@@ -1916,7 +1996,7 @@
           }
         }
       }
-      if (hitAny) this.emitShake(7, isOnlineHost);
+      if (hitAny) this.emitShake(8, isOnlineHost);
     }
 
     damageRunner(r, dmg, label, isOnlineHost) {
@@ -1925,7 +2005,7 @@
       r.hp = Math.max(0, r.hp - dmg);
       r.hurtFlash = 0.45;
       this.playSfxAndSync('hurt', isOnlineHost);
-      this.emitBurst(r.x, r.y, '#ef5350', 14, isOnlineHost, fl);
+      this.emitBurst(r.x, r.y, '#dc143c', 16, isOnlineHost, fl, 'blood');
       this.emitCallout(r.x, r.y - 0.55, label, '#ff5252', isOnlineHost, fl);
 
       if (r.hp <= 0 && r.status === 'alive') {
@@ -1961,15 +2041,16 @@
       }
 
       this.playSfxAndSync('shockwave', isOnlineHost);
-      this.emitBurst(w.x, w.y, '#ffd54f', 20, isOnlineHost, fl);
-      this.emitRing(w.x, w.y, 0.2, 2.5, '#ffeb3b', 0.42, isOnlineHost, fl);
+      this.emitBurst(w.x, w.y, '#ffd54f', 22, isOnlineHost, fl, 'spark');
+      this.emitRing(w.x, w.y, 0.2, 2.7, '#ffeb3b', 0.45, isOnlineHost, fl);
+      this.emitSkillFx({ kind: 'exorcist_stun', x: w.x, y: w.y, color: '#ffeb3b', life: 0.55, maxLife: 0.55, floor: fl }, isOnlineHost);
       this.emitCallout(w.x, w.y - 0.7, blockedStun ? `🛡️ KHÁNG CHOÁNG (-${dmg} HP)` : label, blockedStun ? '#ffab91' : '#ffeb3b', isOnlineHost, fl);
       this.emitShake(7, isOnlineHost);
 
       if (w.hp <= 0 && w.banishedTimer <= 0) {
         w.banishedTimer = this.C.WARDEN_BANISH_STUN;
         this.playSfxAndSync('ritual_done', isOnlineHost);
-        this.emitBurst(w.x, w.y, '#4fc3f7', 34, isOnlineHost, fl);
+        this.emitBurst(w.x, w.y, '#4fc3f7', 36, isOnlineHost, fl, 'spark');
         this.emitCallout(w.x, w.y - 0.9, '⚡ ÁC LINH SUY YẾU! (5.5s)', '#4fc3f7', isOnlineHost, fl);
         this.emitShake(12, isOnlineHost);
       }
@@ -1991,13 +2072,15 @@
           p.ghostVy = p.facingY / fl;
           p.ghostDashTimer = 0.56;
           this.playSfxAndSync('stealth', isOnlineHost);
-          this.emitBurst(p.x, p.y, '#80deea', 20, isOnlineHost, floor);
+          this.emitBurst(p.x, p.y, '#80deea', 24, isOnlineHost, floor, 'smoke');
+          this.emitSkillFx({ kind: 'ghost_phase', x: p.x, y: p.y, ang: Math.atan2(p.ghostVy, p.ghostVx), color: '#80deea', life: 0.6, maxLife: 0.6, floor }, isOnlineHost);
           this.emitCallout(p.x, p.y - 0.65, '👻 ĐỘN THỔ XUYÊN TƯỜNG!', '#80deea', isOnlineHost, floor);
         } else if (wDef.id === 'ong_ke') {
           if (st.traps.length >= 3) st.traps.shift();
           st.traps.push({ id: st.nextEntityId++, floor, x: p.x, y: p.y, life: 55, triggered: false });
           this.playSfxAndSync('pickup', isOnlineHost);
-          this.emitRing(p.x, p.y, 0.2, 1.3, '#ff7043', 0.35, isOnlineHost, floor);
+          this.emitRing(p.x, p.y, 0.2, 1.4, '#ff7043', 0.4, isOnlineHost, floor);
+          this.emitBurst(p.x, p.y, '#ff5722', 14, isOnlineHost, floor, 'spark');
           this.emitCallout(p.x, p.y - 0.65, '🕸️ ĐẶT BẪY CHẠC MA!', '#ffab91', isOnlineHost, floor);
         } else if (wDef.id === 'ma_troi') {
           const fl = Math.hypot(p.facingX, p.facingY) || 1;
@@ -2014,6 +2097,7 @@
             color: '#76ff03'
           });
           this.playSfxAndSync('dash', isOnlineHost);
+          this.emitBurst(p.x, p.y, '#76ff03', 14, isOnlineHost, floor, 'spark');
           this.emitCallout(p.x, p.y - 0.65, '🔥 CẦU LỬA MA TRƠI!', '#76ff03', isOnlineHost, floor);
         }
         return;
@@ -2026,7 +2110,9 @@
       if (rDef.id === 'phap_su') {
         st.wards.push({ floor, x: p.x, y: p.y, radius: 3.1, life: 4.5, maxLife: 4.5 });
         this.playSfxAndSync('shield', isOnlineHost);
-        this.emitRing(p.x, p.y, 0.4, 3.1, '#ce93d8', 0.5, isOnlineHost, floor);
+        this.emitRing(p.x, p.y, 0.4, 3.1, '#ce93d8', 0.55, isOnlineHost, floor);
+        this.emitBurst(p.x, p.y, '#ffd54f', 20, isOnlineHost, floor, 'rune');
+        this.emitSkillFx({ kind: 'ward_cast', x: p.x, y: p.y, r: 3.1, color: '#ce93d8', life: 0.7, maxLife: 0.7, floor }, isOnlineHost);
         this.emitCallout(p.x, p.y - 0.65, '☯️ VÒNG TRẤN TÀ!', '#e1bee7', isOnlineHost, floor);
       } else if (rDef.id === 'trinh_sat') {
         for (const ally of st.players) {
@@ -2037,15 +2123,18 @@
         const w = st.players[st.wardenSlot];
         if (w) w.revealedTimer = Math.max(w.revealedTimer, 4.5);
         this.playSfxAndSync('pickup', isOnlineHost);
-        this.emitRing(p.x, p.y, 0.3, 6.5, '#4fc3f7', 0.6, isOnlineHost, floor);
+        this.emitRing(p.x, p.y, 0.3, 8.5, '#4fc3f7', 0.75, isOnlineHost, floor);
+        this.emitSkillFx({ kind: 'psychic_scan', x: p.x, y: p.y, r: 8.5, color: '#4fc3f7', life: 0.85, maxLife: 0.85, floor }, isOnlineHost);
         this.emitCallout(p.x, p.y - 0.65, '👁️ CẢM ỨNG TÂM LINH!', '#4fc3f7', isOnlineHost, floor);
       } else if (rDef.id === 'chien_binh') {
         const fl = Math.hypot(p.facingX, p.facingY) || 1;
-        p.dashVx = (p.facingX / fl) * 10.2;
-        p.dashVy = (p.facingY / fl) * 10.2;
+        const dx = p.facingX / fl, dy = p.facingY / fl;
+        p.dashVx = dx * 10.2;
+        p.dashVy = dy * 10.2;
         p.dashTimer = 0.24;
         this.playSfxAndSync('dash', isOnlineHost);
-        this.emitBurst(p.x, p.y, '#ffb74d', 16, isOnlineHost, floor);
+        this.emitBurst(p.x, p.y, '#ffb74d', 20, isOnlineHost, floor, 'spark');
+        this.emitSkillFx({ kind: 'exorcist_charge', x: p.x, y: p.y, ang: Math.atan2(dy, dx), color: '#ffca28', life: 0.42, maxLife: 0.42, floor }, isOnlineHost);
         this.emitCallout(p.x, p.y - 0.65, '💥 XUNG KÍCH TRỪ MA!', '#ffca28', isOnlineHost, floor);
         const w = st.players[st.wardenSlot];
         if (w && (w.floor || 0) === floor && Math.hypot(w.x - p.x, w.y - p.y) < 3.0) {
@@ -2053,13 +2142,15 @@
         }
       } else if (rDef.id === 'ho_tro') {
         this.playSfxAndSync('revive', isOnlineHost);
-        this.emitRing(p.x, p.y, 0.3, 4.8, '#69f0ae', 0.55, isOnlineHost, floor);
+        this.emitRing(p.x, p.y, 0.3, 4.8, '#69f0ae', 0.65, isOnlineHost, floor);
+        this.emitSkillFx({ kind: 'heal_mist', x: p.x, y: p.y, r: 4.8, color: '#69f0ae', life: 1.15, maxLife: 1.15, floor }, isOnlineHost);
+        this.emitBurst(p.x, p.y, '#69f0ae', 20, isOnlineHost, floor, 'leaf');
         this.emitCallout(p.x, p.y - 0.65, '🌿 KHÓI HƯƠNG HỒI SINH!', '#69f0ae', isOnlineHost, floor);
         for (const ally of st.players) {
           if (!ally.isWarden && ally.status === 'alive' && ally.inCloset < 0 && (ally.floor || 0) === floor && Math.hypot(ally.x - p.x, ally.y - p.y) < 4.8) {
             ally.hp = Math.min(ally.maxHp, ally.hp + 38);
             ally.slowTimer = 0;
-            this.emitBurst(ally.x, ally.y, '#69f0ae', 12, isOnlineHost, floor);
+            this.emitBurst(ally.x, ally.y, '#69f0ae', 12, isOnlineHost, floor, 'plus');
           }
         }
       }
@@ -2074,20 +2165,26 @@
 
       if (wDef.id === 'co_hon') {
         this.playSfxAndSync('ghost_scream', isOnlineHost);
-        this.emitRing(w.x, w.y, 0.4, 9.0, '#ff5252', 0.65, isOnlineHost, floor);
-        this.emitShake(7, isOnlineHost);
+        this.emitRing(w.x, w.y, 0.4, 9.0, '#ff1744', 0.75, isOnlineHost, floor);
+        this.emitSkillFx({ kind: 'ghost_scream', x: w.x, y: w.y, r: 9.0, color: '#ff1744', life: 0.9, maxLife: 0.9, floor }, isOnlineHost);
+        this.emitShake(9, isOnlineHost);
         this.emitCallout(w.x, w.y - 0.7, '🔊 TIẾNG KHÓC ĐOẠT HỒN!', '#ff8a80', isOnlineHost, floor);
         for (const r of st.players) {
           if (!r.isWarden && r.status === 'alive' && r.inCloset < 0 && (r.floor || 0) === floor && Math.hypot(r.x - w.x, r.y - w.y) < 9.0) {
             r.revealedTimer = Math.max(r.revealedTimer, 4.5);
             r.slowTimer = Math.max(r.slowTimer, 2.2);
+            if (r.index === st.mySlot) {
+              st.horrorFlash = Math.max(st.horrorFlash, 0.85);
+              st.horrorKind = 'scream';
+            }
             this.emitPing(r.x, r.y, '#ff5252', `😱 BỊ LỘ (T${floor + 1})!`, isOnlineHost, floor);
           }
         }
       } else if (wDef.id === 'ong_ke') {
         w.huntAuraTimer = 5.0;
-        this.playSfxAndSync('ghost_scream', isOnlineHost);
-        this.emitRing(w.x, w.y, 0.4, 5.5, '#ff7043', 0.5, isOnlineHost, floor);
+        this.playSfxAndSync('horror_sting', isOnlineHost);
+        this.emitRing(w.x, w.y, 0.4, 6.2, '#ff3d00', 0.65, isOnlineHost, floor);
+        this.emitSkillFx({ kind: 'demon_eye', x: w.x, y: w.y, r: 6.2, color: '#ff3d00', life: 1.0, maxLife: 1.0, floor }, isOnlineHost);
         this.emitCallout(w.x, w.y - 0.7, '👁️ HỒN NHÃN TRUY TUNG!', '#ffab91', isOnlineHost, floor);
         for (const r of st.players) {
           if (!r.isWarden && (r.status === 'alive' || r.status === 'downed') && r.inCloset < 0) {
@@ -2096,9 +2193,11 @@
         }
       } else if (wDef.id === 'ma_troi') {
         st.blackoutTimer = 4.8;
-        this.playSfxAndSync('ghost_scream', isOnlineHost);
-        this.emitRing(w.x, w.y, 0.5, 8.0, '#76ff03', 0.6, isOnlineHost, floor);
-        this.emitShake(8, isOnlineHost);
+        this.playSfxAndSync('horror_sting', isOnlineHost);
+        this.emitHorrorFlash(0.75, 'blackout', isOnlineHost);
+        this.emitRing(w.x, w.y, 0.5, 9.0, '#76ff03', 0.72, isOnlineHost, floor);
+        this.emitSkillFx({ kind: 'blackout_wave', x: w.x, y: w.y, r: 9.0, color: '#76ff03', life: 0.9, maxLife: 0.9, floor }, isOnlineHost);
+        this.emitShake(9, isOnlineHost);
         this.emitCallout(w.x, w.y - 0.7, '🌑 MÀN ĐÊM TẮT ĐÈN!', '#b2ff59', isOnlineHost, floor);
       }
     }
@@ -2114,10 +2213,12 @@
       const w = st.players[st.wardenSlot];
       const fl = Math.hypot(p.facingX, p.facingY) || 1;
       const fx = p.facingX / fl, fy = p.facingY / fl;
+      const ang = Math.atan2(fy, fx);
 
       if (g === 'gay') {
         this.playSfxAndSync('slash', isOnlineHost);
-        this.emitRing(p.x + fx * 0.7, p.y + fy * 0.7, 0.25, 2.3, '#ffb74d', 0.32, isOnlineHost, floor);
+        this.emitRing(p.x + fx * 0.7, p.y + fy * 0.7, 0.25, 2.3, '#ffb74d', 0.34, isOnlineHost, floor);
+        this.emitSkillFx({ kind: 'staff_sweep', x: p.x, y: p.y, ang, color: '#ffd54f', life: 0.38, maxLife: 0.38, floor }, isOnlineHost);
         if (w && (w.floor || 0) === floor && Math.hypot(w.x - p.x, w.y - p.y) < 2.65) {
           this.damageAndStunWarden(w, 55, 1.95, p.x, p.y, '🎋 GẬY TRỪ TÀ! CHOÁNG!', isOnlineHost);
         } else {
@@ -2137,6 +2238,7 @@
           color: '#ffeb3b'
         });
         this.playSfxAndSync('talisman', isOnlineHost);
+        this.emitBurst(p.x, p.y, '#ffeb3b', 10, isOnlineHost, floor, 'rune');
         this.emitCallout(p.x, p.y - 0.6, '🧿 PHÓNG BÙA ĐỊNH THÂN!', '#ffeb3b', isOnlineHost, floor);
       } else if (g === 'phao') {
         st.projectiles.push({
@@ -2158,7 +2260,8 @@
         p.boostTimer = Math.max(p.boostTimer, 2.2);
         p.slowTimer = 0;
         this.playSfxAndSync('revive', isOnlineHost);
-        this.emitBurst(p.x, p.y, '#69f0ae', 18, isOnlineHost, floor);
+        this.emitBurst(p.x, p.y, '#69f0ae', 20, isOnlineHost, floor, 'plus');
+        this.emitSkillFx({ kind: 'heal_mist', x: p.x, y: p.y, r: 1.9, color: '#69f0ae', life: 0.75, maxLife: 0.75, floor }, isOnlineHost);
         this.emitCallout(p.x, p.y - 0.6, '🍵 HỒI +55 HP!', '#69f0ae', isOnlineHost, floor);
       }
     }
@@ -2177,8 +2280,17 @@
         pr.y += pr.vy * dt;
         pr.life -= dt;
 
+        if (Math.random() < 0.65) {
+          this.spawnParticle(
+            pr.x, pr.y,
+            (Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.9,
+            pr.color, pr.kind === 'fireball' ? 3.5 : 2.6, 0.25, fl,
+            pr.kind === 'talisman' ? 'rune' : 'spark'
+          );
+        }
+
         const gx = Math.floor(pr.x), gy = Math.floor(pr.y);
-        const hitWall = gx <= 0 || gy <= 0 || gx >= C.COLS - 1 || gy >= C.ROWS - 1 || (grid[gy] && grid[gy][gx] === T.WALL);
+        const hitWall = gx <= 0 || gy <= 0 || gx >= C.COLS - 1 || gy >= C.ROWS - 1 || (grid && grid[gy] && grid[gy][gx] === T.WALL);
 
         if (pr.kind === 'talisman') {
           if (w && (w.floor || 0) === fl && Math.hypot(w.x - pr.x, w.y - pr.y) < 0.85) {
@@ -2187,14 +2299,15 @@
             continue;
           }
           if (hitWall || pr.life <= 0) {
-            this.emitBurst(pr.x, pr.y, '#ffeb3b', 8, isOnlineHost, fl);
+            this.emitBurst(pr.x, pr.y, '#ffeb3b', 10, isOnlineHost, fl, 'rune');
             st.projectiles.splice(i, 1);
           }
         } else if (pr.kind === 'firecracker') {
           if (hitWall || pr.life <= 0) {
             this.playSfxAndSync('firecracker', isOnlineHost);
-            this.emitBurst(pr.x, pr.y, '#ff5252', 26, isOnlineHost, fl);
-            this.emitRing(pr.x, pr.y, 0.2, 4.2, '#ffab40', 0.48, isOnlineHost, fl);
+            this.emitBurst(pr.x, pr.y, '#ff5252', 30, isOnlineHost, fl, 'spark');
+            this.emitRing(pr.x, pr.y, 0.2, 4.4, '#ffab40', 0.52, isOnlineHost, fl);
+            this.emitSkillFx({ kind: 'firecracker_boom', x: pr.x, y: pr.y, r: 3.4, color: '#ffab40', life: 0.55, maxLife: 0.55, floor: fl }, isOnlineHost);
             this.emitPing(pr.x, pr.y, '#ff5252', `🧨 TIẾNG PHÁO NỔ (T${fl + 1})!`, isOnlineHost, fl);
             if (w && (w.floor || 0) === fl && Math.hypot(w.x - pr.x, w.y - pr.y) < 3.0) {
               this.damageAndStunWarden(w, 25, 1.5, pr.x, pr.y, '🧨 CHOÁNG PHÁO NỔ!', isOnlineHost);
@@ -2205,7 +2318,7 @@
           let hitRunner = false;
           for (const r of st.players) {
             if (r.isWarden || r.status !== 'alive' || r.inCloset >= 0 || (r.floor || 0) !== fl) continue;
-            if (Math.hypot(r.x - pr.x, r.y - pr.y) < 0.8) {
+            if (Math.hypot(r.x - pr.x, r.y - pr.y) < 0.82) {
               hitRunner = true;
               r.slowTimer = Math.max(r.slowTimer, 2.0);
               this.damageRunner(r, 26, '🔥 TRÚNG MA TRƠI! -26 HP', isOnlineHost);
@@ -2213,7 +2326,8 @@
             }
           }
           if (hitRunner || hitWall || pr.life <= 0) {
-            this.emitBurst(pr.x, pr.y, '#76ff03', 14, isOnlineHost, fl);
+            this.emitBurst(pr.x, pr.y, '#76ff03', 18, isOnlineHost, fl, 'spark');
+            this.emitRing(pr.x, pr.y, 0.15, 1.8, '#76ff03', 0.3, isOnlineHost, fl);
             st.projectiles.splice(i, 1);
           }
         }
@@ -2454,12 +2568,12 @@
         return this.steerBotToFloor(bot, mem, bx, by, 0, Math.floor(bestGate.x), gy, cfg, true, skill1, useItem);
       }
 
-      // Priority 3: Loot an unopened chest (prefers same floor, or Floor 2 for half the team if Warden is nearby!)
+      // Priority 3: Loot an unopened chest (splits team across Floor 1 & Floor 2 when Warden is on Floor 1!)
       if (!bot.relic && !bot.gear) {
         const unopened = st.map.chests.filter(c => !c.opened);
         if (unopened.length) {
           unopened.sort((a, b) => {
-            const prefF2 = (bot.index % 2 === 1 && w && (w.floor || 0) === 0) ? -10 : 0;
+            const prefF2 = (bot.index % 2 === 1 && w && (w.floor || 0) === 0) ? -32 : 0;
             const da = Math.hypot(a.x - bot.x, a.y - bot.y) + ((a.floor || 0) === fl ? 0 : 12) + ((a.floor || 0) === 1 ? prefF2 : 0);
             const db = Math.hypot(b.x - bot.x, b.y - bot.y) + ((b.floor || 0) === fl ? 0 : 12) + ((b.floor || 0) === 1 ? prefF2 : 0);
             return da - db;
@@ -2563,6 +2677,18 @@
       const C = this.C;
 
       if (st.shake > 0) st.shake = Math.max(0, st.shake - dt * 26);
+      if (st.horrorFlash > 0) st.horrorFlash = Math.max(0, st.horrorFlash - dt * 2.1);
+
+      // Storm Lightning flashes on 'storm' weather maps!
+      if (st.map.theme && st.map.theme.weather === 'storm') {
+        if (st.lightning > 0) st.lightning = Math.max(0, st.lightning - dt * 3.8);
+        st.lightningTimer -= dt;
+        if (st.lightningTimer <= 0) {
+          st.lightning = 0.85;
+          st.lightningTimer = 7.5 + Math.random() * 11;
+          RN.Audio.play('thunder');
+        }
+      }
 
       for (let i = st.rings.length - 1; i >= 0; i--) {
         st.rings[i].life -= dt;
@@ -2580,6 +2706,10 @@
       for (let i = st.noisePings.length - 1; i >= 0; i--) {
         st.noisePings[i].life -= dt;
         if (st.noisePings[i].life <= 0) st.noisePings.splice(i, 1);
+      }
+      for (let i = st.skillFx.length - 1; i >= 0; i--) {
+        st.skillFx[i].life -= dt;
+        if (st.skillFx[i].life <= 0) st.skillFx.splice(i, 1);
       }
 
       // Auto-pick spectated target if viewer escaped or died (keep following while captured so they watch rescues!)
@@ -2654,7 +2784,7 @@
       if (st.escapedCount >= 2) {
         winnerTeam = 'runners';
         title = '🏆 PHE CHẠY CHIẾN THẮNG!';
-        sub = `${st.escapedCount}/4 Người Chạy hoàn thành nghi thức & thoát khỏi ${w.name} (${wDef.name})!`;
+        sub = `${st.escapedCount}/4 Người Chạy hoàn thành nghi thức & thoát khỏi ${w.name} (${wDef.name}) tại ${st.map.theme.name}!`;
       } else if (st.escapedCount === 1) {
         winnerTeam = 'draw';
         title = '⚖️ HÒA KỊCH TÍNH — 1 NGƯỜI SỐNG SÓT!';
@@ -2662,7 +2792,7 @@
       } else {
         winnerTeam = 'warden';
         title = `👻 ÁC LINH ${w.name.toUpperCase()} TOÀN THẮNG!`;
-        sub = `${wDef.name} đã phong ấn khu vực, không một ai thoát ra được trong đêm tối!`;
+        sub = `${wDef.name} đã phong ấn ${st.map.theme.name}, không một ai thoát ra được trong đêm tối!`;
       }
 
       const me = st.players[st.mySlot];
@@ -2673,6 +2803,7 @@
         winnerTeam,
         title,
         sub,
+        mapName: `${st.map.theme.icon} ${st.map.theme.name}`,
         wardenName: `${w.name} (${wDef.name})`,
         ritualsDone: st.completedAltars,
         escapedCount: st.escapedCount,
@@ -2748,16 +2879,20 @@
       }, p.peerId);
     }
 
-    spawnParticle(x, y, vx, vy, color, size, life, floor) {
+    spawnParticle(x, y, vx, vy, color, size, life, floor, kind) {
       if (!this.state) return;
-      this.state.particles.push({ x, y, vx, vy, color, size, life, maxLife: life, floor: floor || 0 });
+      this.state.particles.push({
+        x, y, vx, vy, color, size, life, maxLife: life,
+        floor: floor || 0,
+        kind: kind || 'dot'
+      });
     }
-    spawnBurst(x, y, color, count, floor) {
+    spawnBurst(x, y, color, count, floor, kind) {
       const fl = floor || 0;
       for (let i = 0; i < count; i++) {
         const a = Math.random() * Math.PI * 2;
-        const sp = 1.1 + Math.random() * 4.0;
-        this.spawnParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, color, 2.4 + Math.random() * 3, 0.35 + Math.random() * 0.35, fl);
+        const sp = 1.1 + Math.random() * 4.2;
+        this.spawnParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, color, 2.4 + Math.random() * 3.2, 0.35 + Math.random() * 0.38, fl, kind || 'dot');
       }
     }
     addCallout(x, y, text, color, floor) {
@@ -2778,15 +2913,26 @@
       this.state.rings.push(ring);
       if (isOnlineHost) RN.Net.send({ t: 'rfx', ring });
     }
-    emitBurst(x, y, color, n, isOnlineHost, floor) {
+    emitBurst(x, y, color, n, isOnlineHost, floor, kind) {
       const fl = floor || 0;
-      this.spawnBurst(x, y, color, n, fl);
-      if (isOnlineHost) RN.Net.send({ t: 'rfx', burst: { x, y, color, n, floor: fl } });
+      this.spawnBurst(x, y, color, n, fl, kind);
+      if (isOnlineHost) RN.Net.send({ t: 'rfx', burst: { x, y, color, n, floor: fl, kind } });
     }
     emitPing(x, y, color, label, isOnlineHost, floor) {
-      const ping = { x, y, color, label, life: 3.2, maxLife: 3.2, floor: floor || 0 };
+      const ping = { x, y, color, label, life: 3.4, maxLife: 3.4, floor: floor || 0 };
       this.state.noisePings.push(ping);
       if (isOnlineHost) RN.Net.send({ t: 'rfx', ping });
+    }
+    emitSkillFx(fxObj, isOnlineHost) {
+      if (!this.state) return;
+      this.state.skillFx.push(fxObj);
+      if (isOnlineHost) RN.Net.send({ t: 'rfx', skillFx: fxObj });
+    }
+    emitHorrorFlash(val, kind, isOnlineHost) {
+      if (!this.state) return;
+      this.state.horrorFlash = Math.max(this.state.horrorFlash || 0, val);
+      this.state.horrorKind = kind || 'hit';
+      if (isOnlineHost) RN.Net.send({ t: 'rfx', horrorFlash: { val, kind } });
     }
     emitShake(val, isOnlineHost) {
       this.state.shake = Math.max(this.state.shake, val);

@@ -60,7 +60,7 @@
       id: 'ritual',
       name: 'Đêm Nghi Thức 4v1',
       short: 'Nghi Thức 4v1',
-      desc: '5 người (4 Chạy vs 1 Ác Linh chọn ngẫu nhiên) trên bản đồ lớn có sương mù! Tìm đồ nghi thức, hoàn thành 3 Tế Đàn & mở cổng thoát hiểm!'
+      desc: '5 người (4 Chạy vs 1 Ác Linh ngẫu nhiên) trên 48 bản đồ 2 tầng có cầu thang & tủ gỗ ẩn thân! Hoàn thành 5 Tế Đàn & mở cổng thoát hiểm!'
     }
   };
 
