@@ -15,7 +15,7 @@
     WARDEN_SPEED: 4.76,
     CRAWL_SPEED: 1.55,
     SNEAK_MULT: 0.62,       // Hold Shift: quiet slow sneak (no dust / low noise)
-    SPRINT_MULT: 1.38,      // Hold Ctrl: fast sprint (drains stamina)
+    SPRINT_MULT: 1.38,      // Hold C / Alt: fast sprint (drains stamina, avoids browser Ctrl+W!)
     STAMINA_MAX: 100,
     STAMINA_DRAIN: 36,
     STAMINA_REGEN: 24,

@@ -1725,6 +1725,7 @@
         if (me.trappedTimer > 0) me.trappedTimer = Math.max(0, me.trappedTimer - dt);
         if (me.slowTimer > 0) me.slowTimer = Math.max(0, me.slowTimer - dt);
         if (me.boostTimer > 0) me.boostTimer = Math.max(0, me.boostTimer - dt);
+        const wasGhostDash = me.ghostDashTimer > 0;
         if (me.ghostDashTimer > 0) me.ghostDashTimer = Math.max(0, me.ghostDashTimer - dt);
         if (me.banishedTimer > 0) me.banishedTimer = Math.max(0, me.banishedTimer - dt);
         if (me.stairCd > 0) me.stairCd = Math.max(0, me.stairCd - dt);
@@ -1745,7 +1746,21 @@
           this.movePlayer(me, me.dashVx * dt, me.dashVy * dt, false);
           me.moving = true;
           me.animTime += dt * 1.4;
+        } else if (me.isWarden && me.ghostDashTimer > 0 && canControl) {
+          // Smooth client-side Ghost Phase Dash through interior walls matching Host!
+          const inp = localInput;
+          const dx = Math.hypot(inp.dx, inp.dy) > 0.1 ? inp.dx : (me.facingX || 1);
+          const dy = Math.hypot(inp.dx, inp.dy) > 0.1 ? inp.dy : (me.facingY || 0);
+          const l = Math.hypot(dx, dy) || 1;
+          me.facingX = dx / l;
+          me.facingY = dy / l;
+          this.movePlayer(me, (dx / l) * 9.2 * dt, (dy / l) * 9.2 * dt, true);
+          me.moving = true;
+          me.animTime += dt * 1.6;
         } else if (canControl) {
+          if (wasGhostDash || this.isHitboxBlocked(me, me.x, me.y, false)) {
+            this.ejectFromWall(me, me.facingX, me.facingY);
+          }
           const inp = localInput;
           const moving = Math.hypot(inp.dx, inp.dy) > 0.05;
           const holdingInteract = inp.interact && !me.isWarden && me.status === 'alive';
@@ -1770,13 +1785,18 @@
 
           if (me.moving) {
             const sp = this.computeMoveSpeed(me, canSprint, isSneak, 1.0);
-            const phaseWalls = me.isWarden && me.ghostDashTimer > 0;
-            this.movePlayer(me, inp.dx * sp * dt, inp.dy * sp * dt, phaseWalls);
+            this.movePlayer(me, inp.dx * sp * dt, inp.dy * sp * dt, false);
             me.animTime += dt * (canSprint ? 1.38 : (isSneak ? 0.65 : 1.0));
           }
         } else {
+          if (me.inCloset < 0 && me.ghostDashTimer <= 0 && this.isHitboxBlocked(me, me.x, me.y, false)) {
+            this.ejectFromWall(me, me.facingX, me.facingY);
+          }
           me.moving = false;
           me.sneaking = false;
+        }
+        if (wasGhostDash && me.ghostDashTimer <= 0 && me.inCloset < 0) {
+          this.ejectFromWall(me, me.facingX, me.facingY);
         }
 
         me.vx = dt > 0.001 ? (me.x - oldX) / dt : 0;
@@ -1999,11 +2019,23 @@
           p.animTime += dt * 1.4;
         } else if (p.ghostDashTimer > 0) {
           p.ghostDashTimer -= dt;
-          this.movePlayer(p, p.ghostVx * dt, p.ghostVy * dt, true);
+          const dx = (rs && rs.hasData && Math.hypot(rs.fx, rs.fy) > 0.1) ? rs.fx : p.ghostVx;
+          const dy = (rs && rs.hasData && Math.hypot(rs.fx, rs.fy) > 0.1) ? rs.fy : p.ghostVy;
+          const l = Math.hypot(dx, dy) || 1;
+          p.facingX = dx / l; p.facingY = dy / l;
+          this.movePlayer(p, (dx / l) * 9.2 * dt, (dy / l) * 9.2 * dt, true);
           p.moving = true;
           p.animTime += dt * 1.6;
           this.pushTrail(p);
+          if (p.ghostDashTimer <= 0) {
+            if (this.ejectFromWall(p, p.facingX, p.facingY)) {
+              this.syncForcePos(p, isOnlineHost);
+            }
+          }
         } else if (rs && rs.hasData && p.stunTimer <= 0 && p.trappedTimer <= 0) {
+          if (this.isHitboxBlocked(p, p.x, p.y, false)) {
+            if (this.ejectFromWall(p, p.facingX, p.facingY)) this.syncForcePos(p, isOnlineHost);
+          }
           const tx = RN.clamp(rs.x, 1.35, C.COLS - 1.35);
           const ty = RN.clamp(rs.y, 1.35, C.ROWS - 1.35);
           const stepX = (tx - p.x) * Math.min(1, dt * 20);
@@ -2054,7 +2086,7 @@
         return;
       }
 
-      // Cô Hồn Ghost Phase Dash (moves THROUGH interior walls!)
+      // Cô Hồn Ghost Phase Dash (moves THROUGH interior walls & ALWAYS ejects cleanly on exit!)
       if (p.ghostDashTimer > 0) {
         p.ghostDashTimer -= dt;
         const dx = Math.hypot(inp.dx, inp.dy) > 0.1 ? inp.dx : p.ghostVx;
@@ -2066,9 +2098,18 @@
         p.animTime += dt * 1.6;
         this.pushTrail(p);
         if (p.ghostDashTimer <= 0) {
-          this.ejectFromWall(p);
+          if (this.ejectFromWall(p, p.facingX, p.facingY)) {
+            this.syncForcePos(p, isOnlineHost);
+          }
         }
         return;
+      }
+
+      // Safety invariant: if NOT phasing walls and hitbox overlaps any wall (e.g. post-dash/knockback/stun), eject cleanly!
+      if (p.inCloset < 0 && this.isHitboxBlocked(p, p.x, p.y, false)) {
+        if (this.ejectFromWall(p, p.facingX, p.facingY)) {
+          this.syncForcePos(p, isOnlineHost);
+        }
       }
 
       // Stunned or Trapped
@@ -2196,33 +2237,44 @@
       return sp;
     }
 
-    movePlayer(p, stepX, stepY, phaseInteriorWalls) {
+    isPosFree(p, cx, cy, phaseInteriorWalls) {
       const st = this.state;
       const C = this.C;
       const T = this.T;
       const grid = this.getGrid(p.floor);
-      const r = C.PLAYER_RADIUS;
-
-      const isFree = (cx, cy) => {
-        const x = Math.floor(cx), y = Math.floor(cy);
-        if (x < 0 || y < 0 || x >= C.COLS || y >= C.ROWS) return false;
-        if (x === 0 || y === 0 || x === C.COLS - 1 || y === C.ROWS - 1) {
-          // Allow stepping onto open Exit Gate (Floor 1)!
-          if (!p.isWarden && p.floor === 0 && p.status === 'alive' && grid[y][x] === T.GATE_TILE) {
-            return st.map.gates.some(g => g.open && Math.abs(g.gy - y) === 0 && (x === g.gx || x === g.gx + 1));
-          }
-          return false;
+      const x = Math.floor(cx), y = Math.floor(cy);
+      if (x < 0 || y < 0 || x >= C.COLS || y >= C.ROWS) return false;
+      if (x === 0 || y === 0 || x === C.COLS - 1 || y === C.ROWS - 1) {
+        // Allow stepping onto open Exit Gate (Floor 1)!
+        if (!p.isWarden && p.floor === 0 && p.status === 'alive' && grid[y][x] === T.GATE_TILE) {
+          return st.map.gates.some(g => g.open && Math.abs(g.gy - y) === 0 && (x === g.gx || x === g.gx + 1));
         }
-        if (phaseInteriorWalls) return true;
-        return grid[y][x] !== T.WALL && grid[y][x] !== T.GATE_TILE;
-      };
+        return false;
+      }
+      if (phaseInteriorWalls) return true;
+      return grid[y][x] !== T.WALL && grid[y][x] !== T.GATE_TILE;
+    }
 
-      const blocked = (nx, ny) => (
-        !isFree(nx - r, ny - r) ||
-        !isFree(nx + r, ny - r) ||
-        !isFree(nx - r, ny + r) ||
-        !isFree(nx + r, ny + r)
+    isHitboxBlocked(p, nx, ny, phaseInteriorWalls) {
+      const r = this.C.PLAYER_RADIUS;
+      return (
+        !this.isPosFree(p, nx, ny, phaseInteriorWalls) ||
+        !this.isPosFree(p, nx - r, ny - r, phaseInteriorWalls) ||
+        !this.isPosFree(p, nx + r, ny - r, phaseInteriorWalls) ||
+        !this.isPosFree(p, nx - r, ny + r, phaseInteriorWalls) ||
+        !this.isPosFree(p, nx + r, ny + r, phaseInteriorWalls)
       );
+    }
+
+    movePlayer(p, stepX, stepY, phaseInteriorWalls) {
+      const C = this.C;
+      const isFree = (cx, cy) => this.isPosFree(p, cx, cy, phaseInteriorWalls);
+      const blocked = (nx, ny) => this.isHitboxBlocked(p, nx, ny, phaseInteriorWalls);
+
+      // If somehow already overlapping a wall while solid, immediately eject so player NEVER locks up!
+      if (!phaseInteriorWalls && blocked(p.x, p.y)) {
+        this.ejectFromWall(p, stepX, stepY);
+      }
 
       let moved = false;
       if (stepX && !blocked(p.x + stepX, p.y)) { p.x += stepX; moved = true; }
@@ -2241,28 +2293,83 @@
         }
       }
 
-      p.x = RN.clamp(p.x, 0.5, C.COLS - 0.5);
-      p.y = RN.clamp(p.y, 0.5, C.ROWS - 0.5);
+      if (phaseInteriorWalls) {
+        p.x = RN.clamp(p.x, 1 + C.PLAYER_RADIUS + 0.02, C.COLS - 1 - C.PLAYER_RADIUS - 0.02);
+        p.y = RN.clamp(p.y, 1 + C.PLAYER_RADIUS + 0.02, C.ROWS - 1 - C.PLAYER_RADIUS - 0.02);
+      } else {
+        p.x = RN.clamp(p.x, 0.5, C.COLS - 0.5);
+        p.y = RN.clamp(p.y, 0.5, C.ROWS - 0.5);
+      }
     }
 
-    ejectFromWall(p) {
+    ejectFromWall(p, preferDx, preferDy) {
       const C = this.C;
       const grid = this.getGrid(p.floor);
+      if (!grid) return false;
+      // Already completely clear (center + all 4 bounding-box corners)!
+      if (!this.isHitboxBlocked(p, p.x, p.y, false)) return false;
+
       const gx = RN.clamp(Math.floor(p.x), 1, C.COLS - 2);
       const gy = RN.clamp(Math.floor(p.y), 1, C.ROWS - 2);
-      if (grid[gy][gx] !== this.T.WALL) return;
-      for (let rad = 1; rad <= 4; rad++) {
+      const pdLen = Math.hypot(preferDx || 0, preferDy || 0);
+      const pdx = pdLen > 0.05 ? preferDx / pdLen : 0;
+      const pdy = pdLen > 0.05 ? preferDy / pdLen : 0;
+
+      // 1. If current center tile is already walkable and only a corner clipped an adjacent wall,
+      //    smoothly clamp away from the wall edge inside this tile!
+      if (grid[gy][gx] !== this.T.WALL && grid[gy][gx] !== this.T.GATE_TILE) {
+        const margin = C.PLAYER_RADIUS + 0.04;
+        const clampedX = RN.clamp(p.x, gx + margin, gx + 1 - margin);
+        const clampedY = RN.clamp(p.y, gy + margin, gy + 1 - margin);
+        if (!this.isHitboxBlocked(p, clampedX, clampedY, false)) {
+          p.x = clampedX;
+          p.y = clampedY;
+          p.targetX = p.x;
+          p.targetY = p.y;
+          return true;
+        }
+        if (!this.isHitboxBlocked(p, gx + 0.5, gy + 0.5, false)) {
+          p.x = gx + 0.5;
+          p.y = gy + 0.5;
+          p.targetX = p.x;
+          p.targetY = p.y;
+          return true;
+        }
+      }
+
+      // 2. Center is inside a wall (or tight corner): search outward for the closest guaranteed-free tile center,
+      //    with a gentle forward directional preference so Cô Hồn pops cleanly out the FAR side of the wall!
+      let bestX = -1, bestY = -1, bestScore = Infinity;
+      for (let rad = 1; rad <= 10; rad++) {
         for (let dy = -rad; dy <= rad; dy++) {
           for (let dx = -rad; dx <= rad; dx++) {
+            if (Math.abs(dx) !== rad && Math.abs(dy) !== rad) continue;
             const nx = gx + dx, ny = gy + dy;
-            if (nx > 0 && ny > 0 && nx < C.COLS - 1 && ny < C.ROWS - 1 && grid[ny][nx] !== this.T.WALL) {
-              p.x = nx + 0.5;
-              p.y = ny + 0.5;
-              return;
+            if (nx <= 0 || ny <= 0 || nx >= C.COLS - 1 || ny >= C.ROWS - 1) continue;
+            if (grid[ny][nx] === this.T.WALL || grid[ny][nx] === this.T.GATE_TILE) continue;
+            const cx = nx + 0.5, cy = ny + 0.5;
+            if (this.isHitboxBlocked(p, cx, cy, false)) continue;
+            const dist = Math.hypot(cx - p.x, cy - p.y);
+            const fwdDot = (cx - p.x) * pdx + (cy - p.y) * pdy;
+            const score = dist - fwdDot * 0.35;
+            if (score < bestScore) {
+              bestScore = score;
+              bestX = cx;
+              bestY = cy;
             }
           }
         }
+        if (bestX >= 0) break;
       }
+
+      if (bestX >= 0) {
+        p.x = bestX;
+        p.y = bestY;
+        p.targetX = bestX;
+        p.targetY = bestY;
+        return true;
+      }
+      return false;
     }
 
     pushTrail(p) {
@@ -2713,6 +2820,10 @@
       // Prevent back-to-back stunlock spam against the Warden!
       const blockedStun = w.stunImmuneTimer > 0;
       if (!blockedStun) {
+        if (w.ghostDashTimer > 0) {
+          w.ghostDashTimer = 0;
+          this.ejectFromWall(w, w.facingX, w.facingY);
+        }
         w.stunTimer = Math.max(w.stunTimer, stunSec);
         st.stats.stuns++;
         const dx = w.x - knockFromX, dy = w.y - knockFromY;

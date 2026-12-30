@@ -353,11 +353,11 @@
 
       // Keyboard events
       global.addEventListener('keydown', (e) => {
-        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'AltLeft', 'AltRight'].includes(e.code)) {
           if (this.inGame) e.preventDefault();
         }
-        // Prevent browser shortcuts when holding Ctrl to sprint in-game
-        if (this.inGame && (e.ctrlKey || e.metaKey) && ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyE', 'KeyR', 'KeyT'].includes(e.code)) {
+        // Prevent browser shortcuts if player accidentally hits Ctrl + key in-game
+        if (this.inGame && (e.ctrlKey || e.metaKey) && ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyE', 'KeyR', 'KeyT', 'KeyW'].includes(e.code)) {
           e.preventDefault();
         }
         if (!this.inGame) return;
@@ -435,6 +435,13 @@
 
       global.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
       global.addEventListener('blur', () => { this.keys = {}; });
+      // Guard against accidental Ctrl+W tab close mid-match!
+      global.addEventListener('beforeunload', (e) => {
+        if (this.inGame) {
+          e.preventDefault();
+          e.returnValue = '';
+        }
+      });
 
       // Touch controls binding (with smooth finger-slide across D-pad!)
       const dpadEl = $('dpad-p0');
@@ -1509,7 +1516,7 @@
       }
 
       if (isRitual) {
-        $('controls-legend').innerHTML = 'Đi bộ: <b>WASD/Mũi tên</b> • Đi nhẹ: <b>Shift</b> • Chạy nhanh: <b>Ctrl (hoặc C/Alt)</b> • Đèn pin: <b>T / Chuột Phải</b> • <b>[F]</b>: Rương / Tế Đàn / Nối Mạch Cổng / Cầu Thang / Trốn • Đồ/Chiêu: <b>E / Q / R</b>';
+        $('controls-legend').innerHTML = 'Đi bộ: <b>WASD/Mũi tên</b> • Đi nhẹ: <b>Shift</b> • Chạy nhanh: <b>C / Alt</b> • Đèn pin: <b>T / Chuột Phải</b> • <b>[F]</b>: Rương / Tế Đàn / Nối Mạch Cổng / Cầu Thang / Trốn • Đồ/Chiêu: <b>E / Q / R</b>';
       } else {
         $('controls-legend').innerHTML = this.playType === 'local'
           ? '<b>Người 1:</b> WASD + LShift (nhanh) + E (chiêu) &nbsp;|&nbsp; <b>Người 2:</b> Mũi tên + RShift/Enter (nhanh) + M (chiêu)'
@@ -1812,9 +1819,9 @@
       if (k.KeyW || k.ArrowUp || this.touch[0].u) dy -= 1;
       if (k.KeyS || k.ArrowDown || this.touch[0].d) dy += 1;
       if (dx && dy) { dx *= 0.7071; dy *= 0.7071; }
-      // Hold Shift = Quiet Sneak; Normal = Walk; Hold Ctrl (or C / Alt backup so Ctrl+W never closes browser!) = Sprint!
+      // Hold Shift = Quiet Sneak; Normal = Walk; Hold C / Alt / V = Sprint (no Ctrl+W browser tab close!)
       const sneak = !!(k.ShiftLeft || k.ShiftRight || this.touch[0].sneak);
-      const sprint = !!(k.ControlLeft || k.ControlRight || k.AltLeft || k.KeyC || this.touch[0].sprint);
+      const sprint = !!(k.KeyC || k.AltLeft || k.AltRight || k.KeyV || this.touch[0].sprint);
       const interact = !!(k.KeyF || this.touch[0].interact);
       const out = {
         dx,

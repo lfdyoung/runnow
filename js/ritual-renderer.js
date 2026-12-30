@@ -2638,7 +2638,7 @@
       ctx.textAlign = 'left';
       const statusTag = self.isWarden
         ? `🔥 Cấp ${st.completedAltars || 0}/5 • 🩸 Hút Máu`
-        : (self.sprinting ? '⚡ Chạy [Ctrl]' : (self.sneaking ? '🤫 Nhẹ [Shift]' : '🚶 Đi bộ'));
+        : (self.sprinting ? '⚡ Chạy [C/Alt]' : (self.sneaking ? '🤫 Nhẹ [Shift]' : '🚶 Đi bộ'));
       ctx.fillText(`❤️ ${Math.ceil(self.hp)}/${self.maxHp} • ${statusTag}`, bx + 12, by + 18);
       ctx.fillStyle = 'rgba(255,255,255,0.14)';
       ctx.beginPath(); ctx.roundRect(bx + 12, by + 24, 152, 8, 4); ctx.fill();
@@ -2728,8 +2728,8 @@
       ctx.font = '700 14.5px "Baloo 2", sans-serif';
       ctx.fillText(
         self.isWarden
-          ? `Đánh hút máu & mạnh dần theo số Nghi Lễ! [Space] đánh • [E]/[R] chiêu • [Ctrl] chạy • [F] thang/kiểm tra chỗ trốn`
-          : `Nhặt vật phẩm Rương Cổ • Làm 5 Tế Đàn • Nối mạch mở Cổng! [Shift] đi nhẹ • [Ctrl] chạy • [T] bật/tắt đèn pin`,
+          ? `Đánh hút máu & mạnh dần theo số Nghi Lễ! [Space] đánh • [E]/[R] chiêu • [C/Alt] chạy • [F] thang/kiểm tra chỗ trốn`
+          : `Nhặt vật phẩm Rương Cổ • Làm 5 Tế Đàn • Nối mạch mở Cổng! [Shift] đi nhẹ • [C/Alt] chạy nhanh • [T] bật/tắt đèn pin`,
         VW / 2, by + 134
       );
 
