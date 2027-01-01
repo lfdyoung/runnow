@@ -369,14 +369,16 @@
     createEmptySkillCheck() {
       return {
         active: false,
-        targetKind: null, // 'chest' | 'altar' | 'gate'
+        targetKind: null, // 'altar' | 'gate'
         targetId: -1,
         targetName: '',
         ringIndex: 0,
         angle: -Math.PI / 2,
-        speed: 3.1,
+        speed: 3.05,
+        speedMult: 1.0,
+        hitCount: 0,
         zoneStart: 0.7,
-        zoneLen: 0.76,
+        zoneLen: 0.74,
         greatStart: 0.92,
         greatLen: 0.28,
         sweptAngle: 0,
@@ -388,14 +390,12 @@
       };
     }
 
-    // ==================== 3-RING GREEN-ZONE SKILL CHECK MINIGAME (CHESTS & ALTARS) ====================
+    // ==================== 3-RING GREEN-ZONE SKILL CHECK MINIGAME (RITUAL ALTARS — PROGRESSIVE SPEED!) ====================
     findSkillCheckTarget(p) {
       const st = this.state;
       if (!st || !p || p.isWarden || p.status !== 'alive' || p.inCloset >= 0) return null;
       const altar = st.map.altars.find(a => !a.done && (a.floor || 0) === p.floor && Math.hypot(a.x - p.x, a.y - p.y) < 2.05);
       if (altar) return { kind: 'altar', id: altar.id, obj: altar, name: `Nghi Thức: ${altar.name}` };
-      const chest = st.map.chests.find(c => !c.opened && (c.floor || 0) === p.floor && Math.hypot(c.x - p.x, c.y - p.y) < 1.75);
-      if (chest) return { kind: 'chest', id: chest.id, obj: chest, name: 'Mở Khóa Rương Cổ' };
       return null;
     }
 
@@ -417,16 +417,30 @@
         if (i === sc.ringIndex) sc.ringStates[i] = 'active';
         else if (sc.ringStates[i] === 'active') sc.ringStates[i] = 'idle';
       }
-      // Pointer starts at top (-PI/2) and sweeps clockwise toward a fresh green arc on the right/bottom/left!
+      // Pointer starts at top (-PI/2) and sweeps clockwise toward a fresh green arc!
       sc.angle = -Math.PI / 2;
       sc.sweptAngle = 0;
-      const baseSpeed = sc.targetKind === 'altar' ? 3.35 : (sc.targetKind === 'gate' ? 3.45 : 3.05);
-      sc.speed = baseSpeed + Math.random() * 0.65;
-      // Place Green Zone cleanly between 110 deg and 275 deg ahead of starting top position
-      const ahead = 1.9 + Math.random() * 2.55;
-      sc.zoneLen = sc.targetKind === 'chest' ? 0.78 : 0.70;
+
+      // Progressive difficulty: ring speed steadily increases with altar progress, completed altars, ring cycle (1->2->3), & streak!
+      const st = this.state;
+      const targetObj = this.getSkillCheckTargetObj(sc.targetKind, sc.targetId);
+      const prog = targetObj ? RN.clamp(targetObj.progress || 0, 0, 1) : 0;
+      const altarLvl = st ? (st.completedAltars || 0) : 0;
+      const streakBonus = Math.min(sc.hitCount || 0, 10) * 0.06;
+      const baseSpeed = 3.05;
+      const progRamp = prog * 1.65;
+      const altarRamp = altarLvl * 0.22;
+      const ringRamp = sc.ringIndex * 0.22;
+      sc.speed = Math.min(6.15, baseSpeed + progRamp + altarRamp + ringRamp + streakBonus + Math.random() * 0.22);
+      sc.speedMult = +(sc.speed / baseSpeed).toFixed(2);
+
+      // Tighten green/great zone gently as difficulty ramps up, while giving extra runway angle at high speed
+      const diffRatio = RN.clamp((sc.speed - baseSpeed) / (6.15 - baseSpeed), 0, 1);
+      const minAhead = 1.95 + diffRatio * 0.55;
+      const ahead = minAhead + Math.random() * Math.max(0.8, 4.45 - minAhead);
+      sc.zoneLen = RN.lerp(0.74, 0.56, diffRatio);
       sc.zoneStart = sc.angle + ahead;
-      sc.greatLen = 0.28;
+      sc.greatLen = RN.lerp(0.28, 0.21, diffRatio);
       sc.greatStart = sc.zoneStart + (sc.zoneLen - sc.greatLen) * 0.5;
     }
 
@@ -438,6 +452,8 @@
       sc.targetKind = target.kind;
       sc.targetId = target.id;
       sc.targetName = target.name;
+      sc.hitCount = 0;
+      sc.speedMult = 1.0;
       sc.cooldown = 0.22;
       sc.resultText = '';
       sc.resultTimer = 0;
@@ -513,14 +529,17 @@
       sc.resultTimer = 1.15;
 
       if (outcome === 'great') {
+        sc.hitCount = (sc.hitCount || 0) + 1;
         sc.resultText = 'Result : GREAT!';
         sc.resultColor = '#69f0ae';
         RN.Audio.play('skill_great');
       } else if (outcome === 'good') {
+        sc.hitCount = (sc.hitCount || 0) + 1;
         sc.resultText = 'Result : GOOD!';
         sc.resultColor = '#b9f6ca';
         RN.Audio.play('skill_good');
       } else {
+        sc.hitCount = Math.max(0, (sc.hitCount || 0) - 3);
         sc.resultText = 'Result : MISS! 💥 LỘ VỊ TRÍ!';
         sc.resultColor = '#ff5252';
         RN.Audio.play('skill_miss');
@@ -560,25 +579,12 @@
 
       const fl = p.floor || 0;
       const deltaMap = {
-        chest: { great: 0.125, good: 0.075, miss: -0.10 }, // +20% slower chest opening
-        altar: { great: 0.085, good: 0.050, miss: -0.10 }, // Scaled for longer 44s ritual
+        altar: { great: 0.070, good: 0.042, miss: -0.10 }, // +20% longer ritual (scaled for 52.8s)
         gate:  { great: 0.15, good: 0.09, miss: -0.10 }
       };
       const delta = (deltaMap[kind] && deltaMap[kind][outcome]) || 0;
 
-      if (kind === 'chest' && !obj.opened) {
-        obj.progress = RN.clamp(obj.progress + delta, 0, 1);
-        if (outcome === 'miss') {
-          this.playSfxAndSync('skill_miss', isOnlineHost);
-          this.emitPing(obj.x, obj.y, '#ff5252', '💥 MỞ RƯƠNG TRƯỢT!', isOnlineHost, fl);
-          this.emitCallout(p.x, p.y - 0.65, '💥 TRƯỢT! LỘ VỊ TRÍ!', '#ff5252', isOnlineHost, fl);
-          this.emitShake(5, isOnlineHost);
-        } else {
-          this.emitBurst(obj.x, obj.y, outcome === 'great' ? '#69f0ae' : '#ffd54f', outcome === 'great' ? 14 : 8, isOnlineHost, fl, 'spark');
-          this.emitCallout(p.x, p.y - 0.65, outcome === 'great' ? '✨ GREAT! +12.5%' : '✓ GOOD! +7.5%', '#69f0ae', isOnlineHost, fl);
-        }
-        if (obj.progress >= 1) this.completeChestOpen(p, obj, isOnlineHost);
-      } else if (kind === 'altar' && !obj.done) {
+      if (kind === 'altar' && !obj.done) {
         obj.progress = RN.clamp(obj.progress + delta, 0, 1);
         if (outcome === 'miss') {
           this.playSfxAndSync('skill_miss', isOnlineHost);
@@ -587,7 +593,7 @@
           this.emitShake(6, isOnlineHost);
         } else {
           this.emitBurst(obj.x, obj.y, '#69f0ae', outcome === 'great' ? 16 : 9, isOnlineHost, fl);
-          this.emitCallout(p.x, p.y - 0.65, outcome === 'great' ? '✨ GREAT! +8.5%' : '✓ GOOD! +5%', '#69f0ae', isOnlineHost, fl);
+          this.emitCallout(p.x, p.y - 0.65, outcome === 'great' ? '✨ GREAT! +7%' : '✓ GOOD! +4.2%', '#69f0ae', isOnlineHost, fl);
         }
         if (obj.progress >= 1) this.completeAltarRitual(obj, isOnlineHost);
       } else if (kind === 'gate' && st.endgame && !obj.open) {
@@ -877,7 +883,6 @@
         facingY: isWarden ? 1 : 0,
         moving: false,
         sprinting: false,
-        sneaking: false,
         flashlightOn: true,
         animTime: 0,
         hp: maxHp,
@@ -969,6 +974,12 @@
       ) || null;
     }
 
+    findNearChest(p) {
+      const st = this.state;
+      if (!st || !p || p.isWarden || p.status !== 'alive' || p.inCloset >= 0 || !st.map.chests) return null;
+      return st.map.chests.find(c => !c.opened && (c.floor || 0) === (p.floor || 0) && Math.hypot(c.x - p.x, c.y - p.y) < 1.85) || null;
+    }
+
     toggleFlashlight(p, isOnlineHost, isOnlineClient) {
       const st = this.state;
       if (!st || !p || p.isWarden || p.status !== 'alive') return false;
@@ -1030,7 +1041,6 @@
       p.targetY = cl.y;
       p.moving = false;
       p.sprinting = false;
-      p.sneaking = false;
       p.revealedTimer = 0;
       p.trail = [];
       p.stairCd = 0.45;
@@ -1138,7 +1148,23 @@
         }
       }
 
-      // 3B. Runner Skill Check target (Altar / Chest on same floor)
+      // 3B. Runner Chest -> INSTANT OPEN on single press (no minigame!)
+      if (!p.isWarden) {
+        const chest = this.findNearChest(p);
+        if (chest) {
+          if (isOnlineClient) {
+            chest.opened = true;
+            chest.progress = 1;
+            RN.Audio.play('chest_open');
+            RN.Net.send({ t: 'raction', sl: st.mySlot, act: 'open_chest', id: chest.id });
+          } else {
+            this.completeChestOpen(p, chest, isOnlineHost);
+          }
+          return true;
+        }
+      }
+
+      // 3C. Runner Skill Check target (Ritual Altar on same floor)
       if (!p.isWarden && this.findSkillCheckTarget(p)) {
         if (!this.skillCheck.active) this.startSkillCheck(p);
         return true;
@@ -1209,6 +1235,11 @@
         const cl = st.map.closets && st.map.closets.find(c => c.id === msg.id);
         if (p.isWarden && cl && cl.floor === p.floor && Math.hypot(cl.x - p.x, cl.y - p.y) < 2.6) {
           this.checkClosetByWarden(p, cl, true);
+        }
+      } else if (msg.act === 'open_chest' && !p.isWarden) {
+        const ch = st.map.chests && st.map.chests.find(c => c.id === msg.id);
+        if (ch && !ch.opened && (ch.floor || 0) === p.floor && Math.hypot(ch.x - p.x, ch.y - p.y) < 2.5) {
+          this.completeChestOpen(p, ch, true);
         }
       } else if (msg.act === 'flashlight' && !p.isWarden) {
         p.flashlightOn = typeof msg.on === 'number' ? !!msg.on : !p.flashlightOn;
@@ -1381,7 +1412,6 @@
         fy: msg.fy ?? p.facingY,
         mv: !!msg.mv,
         sp: !!msg.sp,
-        sn: !!msg.sn,
         fl: typeof msg.fl === 'number' ? !!msg.fl : p.flashlightOn,
         st: typeof msg.st === 'number' ? msg.st : p.stamina,
         fg: !!msg.fg,
@@ -1549,7 +1579,6 @@
             if (typeof sp[34] === 'number') p.flashlightOn = !!sp[34];
           }
           if (sp.length > 35) p.gear2 = sp[35] || null;
-          if (!isMe && sp.length > 36) p.sneaking = !!sp[36];
         });
 
         // Keep client-side closet occupancy mirrors accurate!
@@ -1738,7 +1767,6 @@
         if (me.inCloset >= 0) {
           me.moving = false;
           me.sprinting = false;
-          me.sneaking = false;
           me.stamina = Math.min(this.C.STAMINA_MAX, me.stamina + this.C.STAMINA_REGEN * 1.45 * dt);
           if (me.fatigued && me.stamina >= this.C.STAMINA_FATIGUE) me.fatigued = false;
         } else if (me.dashTimer > 0) {
@@ -1771,29 +1799,26 @@
           }
 
           const canSprint = inp.sprint && me.moving && me.status === 'alive' && !me.fatigued && me.stamina > 1;
-          const isSneak = !canSprint && !!inp.sneak && me.moving && me.status === 'alive';
           me.sprinting = canSprint;
-          me.sneaking = isSneak;
           if (canSprint) {
             me.stamina = Math.max(0, me.stamina - this.C.STAMINA_DRAIN * dt);
             if (me.stamina <= 0.5) me.fatigued = true;
           } else {
-            const regenMult = isSneak ? 1.15 : 1.0;
-            me.stamina = Math.min(this.C.STAMINA_MAX, me.stamina + this.C.STAMINA_REGEN * regenMult * dt);
+            me.stamina = Math.min(this.C.STAMINA_MAX, me.stamina + this.C.STAMINA_REGEN * dt);
             if (me.fatigued && me.stamina >= this.C.STAMINA_FATIGUE) me.fatigued = false;
           }
 
           if (me.moving) {
-            const sp = this.computeMoveSpeed(me, canSprint, isSneak, 1.0);
+            const sp = this.computeMoveSpeed(me, canSprint, 1.0);
             this.movePlayer(me, inp.dx * sp * dt, inp.dy * sp * dt, false);
-            me.animTime += dt * (canSprint ? 1.38 : (isSneak ? 0.65 : 1.0));
+            me.animTime += dt * (canSprint ? 1.38 : 1.0);
           }
         } else {
           if (me.inCloset < 0 && me.ghostDashTimer <= 0 && this.isHitboxBlocked(me, me.x, me.y, false)) {
             this.ejectFromWall(me, me.facingX, me.facingY);
           }
           me.moving = false;
-          me.sneaking = false;
+          me.sprinting = false;
         }
         if (wasGhostDash && me.ghostDashTimer <= 0 && me.inCloset < 0) {
           this.ejectFromWall(me, me.facingX, me.facingY);
@@ -1828,7 +1853,7 @@
 
         // Send compact rcpos to Host
         this.inputAccum += dt;
-        const dirSig = `${Math.round(localInput.dx * 3)},${Math.round(localInput.dy * 3)},${localInput.interact ? 1 : 0},${me.sneaking ? 1 : 0}`;
+        const dirSig = `${Math.round(localInput.dx * 3)},${Math.round(localInput.dy * 3)},${localInput.interact ? 1 : 0},${me.sprinting ? 1 : 0}`;
         const hasAction = wantAttack || wantS1 || wantS2 || wantItem;
         const rate = (RN.Net.isFastServer ? 0.05 : 0.075);
         if (hasAction || dirSig !== this.lastDirSig || this.inputAccum >= rate) {
@@ -1845,7 +1870,6 @@
             fy: +me.facingY.toFixed(2),
             mv: me.moving ? 1 : 0,
             sp: me.sprinting ? 1 : 0,
-            sn: me.sneaking ? 1 : 0,
             fl: me.flashlightOn ? 1 : 0,
             st: Math.round(me.stamina),
             fg: me.fatigued ? 1 : 0,
@@ -1929,7 +1953,6 @@
       if (!p.isWarden && p.inCloset >= 0 && p.status === 'alive') {
         p.moving = false;
         p.sprinting = false;
-        p.sneaking = false;
         p.stamina = Math.min(C.STAMINA_MAX, p.stamina + C.STAMINA_REGEN * 1.45 * dt);
         if (p.fatigued && p.stamina >= C.STAMINA_FATIGUE) p.fatigued = false;
         p.closetTimer += dt;
@@ -2045,11 +2068,10 @@
           p.facingX = rs.fx; p.facingY = rs.fy;
           p.moving = rs.mv;
           p.sprinting = rs.sp;
-          p.sneaking = !!rs.sn;
           if (!p.isWarden && typeof rs.fl === 'boolean') p.flashlightOn = rs.fl;
           p.stamina = rs.st;
           p.fatigued = rs.fg;
-          if (p.moving) p.animTime += dt * (p.sprinting ? 1.35 : (p.sneaking ? 0.65 : 1.0));
+          if (p.moving) p.animTime += dt * (p.sprinting ? 1.35 : 1.0);
 
           // Consume one-shot actions from remote client WITH strict cooldown checks!
           if (rs.attack) { rs.attack = false; if (p.isWarden && p.attackCd <= 0) this.performWardenAttack(p, isOnlineHost); }
@@ -2067,7 +2089,7 @@
       }
 
       // Gather Input (Local Human or Smart Bot AI)
-      let inp = { dx: 0, dy: 0, sprint: false, sneak: false, interact: false, attack: false, skill1: false, skill2: false, useItem: false, speedFactor: 1.0 };
+      let inp = { dx: 0, dy: 0, sprint: false, interact: false, attack: false, skill1: false, skill2: false, useItem: false, speedFactor: 1.0 };
       if (p.isBot) {
         inp = this.computeBotInput(p, dt);
       } else if (localInput) {
@@ -2146,7 +2168,7 @@
         this.computeInteractHint(p);
       }
 
-      // Movement & Stamina (Shift = Quiet Sneak, Normal = Walk, Ctrl = Sprint drains Stamina)
+      // Movement & Stamina (Default = Walk, Hold Shift = Sprint drains Stamina)
       const moving = !busyInteracting && Math.hypot(inp.dx, inp.dy) > 0.05;
       p.moving = moving;
       if (Math.hypot(inp.dx, inp.dy) > 0.05) {
@@ -2155,32 +2177,27 @@
       }
 
       const canSprint = inp.sprint && moving && p.status === 'alive' && !p.fatigued && p.stamina > 1;
-      const isSneak = !canSprint && !!inp.sneak && moving && p.status === 'alive';
       p.sprinting = canSprint;
-      p.sneaking = isSneak;
       if (canSprint) {
         p.stamina = Math.max(0, p.stamina - C.STAMINA_DRAIN * dt);
         if (p.stamina <= 0.5) p.fatigued = true;
       } else {
-        const regenMult = isSneak ? 1.15 : 1.0;
-        p.stamina = Math.min(C.STAMINA_MAX, p.stamina + C.STAMINA_REGEN * regenMult * dt);
+        p.stamina = Math.min(C.STAMINA_MAX, p.stamina + C.STAMINA_REGEN * dt);
         if (p.fatigued && p.stamina >= C.STAMINA_FATIGUE) p.fatigued = false;
       }
 
       if (moving) {
-        const sp = this.computeMoveSpeed(p, canSprint, isSneak, inp.speedFactor);
+        const sp = this.computeMoveSpeed(p, canSprint, inp.speedFactor);
         this.movePlayer(p, inp.dx * sp * dt, inp.dy * sp * dt, false);
-        p.animTime += dt * (canSprint ? 1.38 : (isSneak ? 0.65 : 1.0));
+        p.animTime += dt * (canSprint ? 1.38 : 1.0);
         const grid = this.getGrid(p.floor);
         const gx = RN.clamp(Math.floor(p.x), 0, C.COLS - 1);
         const gy = RN.clamp(Math.floor(p.y), 0, C.ROWS - 1);
         const tile = grid && grid[gy] ? grid[gy][gx] : 0;
         if (p.isWarden) {
-          if (Math.random() < (canSprint ? 0.45 : (isSneak ? 0.08 : 0.25))) {
+          if (Math.random() < (canSprint ? 0.45 : 0.25)) {
             this.spawnParticle(p.x + (Math.random() - 0.5) * 0.3, p.y + 0.22, -inp.dx * 0.4, -inp.dy * 0.4 - 0.4, 'rgba(30,0,10,0.65)', 3.6, 0.42, p.floor, 'smoke');
           }
-        } else if (isSneak) {
-          // Quiet sneak produces no footstep dust!
         } else if (tile === this.T.MUD && Math.random() < 0.36) {
           this.spawnParticle(p.x, p.y + 0.22, (Math.random() - 0.5) * 1.4, -1.1, 'rgba(130, 175, 195, 0.65)', 2.8, 0.3, p.floor, 'dot');
         } else if (canSprint && Math.random() < 0.38) {
@@ -2203,7 +2220,7 @@
       this.checkGateEscape(p, isOnlineHost);
     }
 
-    computeMoveSpeed(p, sprinting, sneaking, speedFactor) {
+    computeMoveSpeed(p, sprinting, speedFactor) {
       const st = this.state;
       const C = this.C;
       const D = this.D;
@@ -2224,7 +2241,6 @@
 
       sp *= (speedFactor || 1.0);
       if (sprinting) sp *= C.SPRINT_MULT;
-      else if (sneaking) sp *= (C.SNEAK_MULT || 0.62);
       if (p.boostTimer > 0) sp *= 1.28;
       if (p.slowTimer > 0) sp *= 0.64;
 
@@ -2439,21 +2455,21 @@
         }
       }
 
-      // 3. Ritual Altar (same floor)
-      const altar = st.map.altars.find(a => !a.done && (a.floor || 0) === p.floor && Math.hypot(a.x - p.x, a.y - p.y) < 2.05);
-      if (altar) {
-        p.interactLabel = p.relic
-          ? `[F] Dâng Lễ & Làm Nghi Thức (${Math.round(altar.progress * 100)}%)`
-          : `[F] Bấm F Làm Nghi Thức (${Math.round(altar.progress * 100)}%)`;
-        p.interactProg = altar.progress;
+      // 3. Open Chest instantly on press (same floor)
+      const chest = this.findNearChest(p);
+      if (chest) {
+        p.interactLabel = '[F] 📦 Ấn F Mở Ngay Rương Cổ';
+        p.interactProg = 0;
         return;
       }
 
-      // 4. Search Chest (same floor)
-      const chest = st.map.chests.find(c => !c.opened && (c.floor || 0) === p.floor && Math.hypot(c.x - p.x, c.y - p.y) < 1.75);
-      if (chest) {
-        p.interactLabel = `[F] Bấm F Mở Khóa Rương Cổ (${Math.round(chest.progress * 100)}%)`;
-        p.interactProg = chest.progress;
+      // 4. Ritual Altar (same floor)
+      const altar = st.map.altars.find(a => !a.done && (a.floor || 0) === p.floor && Math.hypot(a.x - p.x, a.y - p.y) < 2.05);
+      if (altar) {
+        p.interactLabel = p.relic
+          ? `[F] 🕯️ Dâng (+25%) & Làm Nghi Thức (${Math.round(altar.progress * 100)}%)`
+          : `[F] 🕯️ Bấm F Làm Nghi Thức (${Math.round(altar.progress * 100)}%)`;
+        p.interactProg = altar.progress;
         return;
       }
 
@@ -2523,17 +2539,17 @@
         if (!p.relic) {
           p.relic = chest.loot.id;
           const rObj = D.RELICS.find(r => r.id === chest.loot.id);
-          this.emitCallout(p.x, p.y - 0.6, `${rObj.icon} NHẶT ${rObj.name.toUpperCase()}!`, '#ffd54f', isOnlineHost, fl);
+          this.emitCallout(p.x, p.y - 0.6, `${rObj.icon} NHẶT: ${rObj.name.toUpperCase()}!`, '#ffd54f', isOnlineHost, fl);
         } else {
           const bonusGear = D.GEAR_POOL[Math.floor(Math.random() * D.GEAR_POOL.length)];
           const sl = this.giveGearToPlayer(p, bonusGear);
           const gObj = D.GEAR_ITEMS[bonusGear];
-          this.emitCallout(p.x, p.y - 0.6, `${gObj.icon} NHẶT ${gObj.name.toUpperCase()} [Ô ${sl}]!`, gObj.color, isOnlineHost, fl);
+          this.emitCallout(p.x, p.y - 0.6, `${gObj.icon} NHẶT: ${gObj.name.toUpperCase()} [Ô ${sl}]!`, gObj.color, isOnlineHost, fl);
         }
       } else {
         const sl = this.giveGearToPlayer(p, chest.loot.id);
         const gObj = D.GEAR_ITEMS[chest.loot.id];
-        this.emitCallout(p.x, p.y - 0.6, `${gObj.icon} NHẶT ${gObj.name.toUpperCase()} [Ô ${sl}]!`, gObj.color, isOnlineHost, fl);
+        this.emitCallout(p.x, p.y - 0.6, `${gObj.icon} NHẶT: ${gObj.name.toUpperCase()} [Ô ${sl}]!`, gObj.color, isOnlineHost, fl);
       }
       this.emitBurst(chest.x, chest.y, '#ffd54f', 16, isOnlineHost, fl);
     }
@@ -2669,7 +2685,14 @@
         }
       }
 
-      // 3. Ritual Altar (same floor)
+      // 3. Instant Open Chest (same floor — no minigame!)
+      const chest = st.map.chests.find(c => !c.opened && (c.floor || 0) === fl && Math.hypot(c.x - p.x, c.y - p.y) < 1.85);
+      if (chest) {
+        this.completeChestOpen(p, chest, isOnlineHost);
+        return true;
+      }
+
+      // 4. Ritual Altar (same floor)
       const altar = st.map.altars.find(a => !a.done && (a.floor || 0) === fl && Math.hypot(a.x - p.x, a.y - p.y) < 2.05);
       if (altar) {
         altar.beingWorked = true;
@@ -2681,8 +2704,8 @@
           this.playSfxAndSync('pickup', isOnlineHost);
           this.emitBurst(altar.x, altar.y, relicObj ? relicObj.color : '#ffd54f', 22, isOnlineHost, fl);
           this.emitRing(altar.x, altar.y, 0.3, 3.0, '#ffd54f', 0.5, isOnlineHost, fl);
-          this.emitPing(altar.x, altar.y, '#ffca28', `🕯️ DÂNG LỄ VẬT (T${fl + 1})!`, isOnlineHost, fl);
-          this.emitCallout(altar.x, altar.y - 0.65, `✨ DÂNG ${relicObj ? relicObj.name.toUpperCase() : 'LỄ VẬT'}! +25%`, '#ffd54f', isOnlineHost, fl);
+          this.emitPing(altar.x, altar.y, '#ffca28', `🕯️ +25% NGHI LỄ (T${fl + 1})!`, isOnlineHost, fl);
+          this.emitCallout(altar.x, altar.y - 0.65, `${relicObj ? relicObj.icon : '🕯️'} TĂNG +25% NGHI LỄ!`, '#ffd54f', isOnlineHost, fl);
         }
 
         const inWard = st.wards.some(wd => (wd.floor || 0) === fl && Math.hypot(altar.x - wd.x, altar.y - wd.y) < wd.radius + 0.8);
@@ -2699,17 +2722,6 @@
         p.interactProg = altar.progress;
         this.maybeBotSkillCheck(p, 'altar', altar, dt, isOnlineHost);
         if (altar.progress >= 1) this.completeAltarRitual(altar, isOnlineHost);
-        return true;
-      }
-
-      // 4. Search Chest (same floor)
-      const chest = st.map.chests.find(c => !c.opened && (c.floor || 0) === fl && Math.hypot(c.x - p.x, c.y - p.y) < 1.75);
-      if (chest) {
-        chest.progress = Math.min(1, chest.progress + dt / C.CHEST_SEARCH_TIME);
-        p.interactLabel = `Đang mở khóa rương (${Math.round(chest.progress * 100)}%)...`;
-        p.interactProg = chest.progress;
-        this.maybeBotSkillCheck(p, 'chest', chest, dt, isOnlineHost);
-        if (chest.progress >= 1) this.completeChestOpen(p, chest, isOnlineHost);
         return true;
       }
 
@@ -2995,10 +3007,10 @@
         for (const w of wardens) {
           if ((w.floor || 0) === floor && Math.hypot(w.x - p.x, w.y - p.y) < 2.65) {
             hitW = true;
-            this.damageAndStunWarden(w, 55, 1.95, p.x, p.y, '🎋 GẬY TRỪ TÀ! CHOÁNG!', isOnlineHost);
+            this.damageAndStunWarden(w, 55, 1.95, p.x, p.y, '⚔️ ĐÁNH CHOÁNG GẦN! (1.95s)', isOnlineHost);
           }
         }
-        if (!hitW) this.emitCallout(p.x, p.y - 0.6, '🎋 VUNG GẬY TRỪ TÀ!', '#ffb74d', isOnlineHost, floor);
+        if (!hitW) this.emitCallout(p.x, p.y - 0.6, '⚔️ ĐÁNH CHOÁNG GẦN!', '#ffb74d', isOnlineHost, floor);
       } else if (g === 'bua') {
         st.projectiles.push({
           id: st.nextEntityId++,
@@ -3014,7 +3026,7 @@
         });
         this.playSfxAndSync('talisman', isOnlineHost);
         this.emitBurst(p.x, p.y, '#ffeb3b', 10, isOnlineHost, floor, 'rune');
-        this.emitCallout(p.x, p.y - 0.6, '🧿 PHÓNG BÙA ĐỊNH THÂN!', '#ffeb3b', isOnlineHost, floor);
+        this.emitCallout(p.x, p.y - 0.6, '🎯 BẮN TRÓI CHOÁNG XA!', '#ffeb3b', isOnlineHost, floor);
       } else if (g === 'phao') {
         st.projectiles.push({
           id: st.nextEntityId++,
@@ -3029,7 +3041,7 @@
           color: '#ff5252'
         });
         this.playSfxAndSync('dash', isOnlineHost);
-        this.emitCallout(p.x, p.y - 0.6, '🧨 NÉM PHÁO LẠC HƯỚNG!', '#ff8a80', isOnlineHost, floor);
+        this.emitCallout(p.x, p.y - 0.6, '💣 NÉM ĐÁNH LẠC HƯỚNG!', '#ff8a80', isOnlineHost, floor);
       } else if (g === 'thuoc') {
         p.hp = Math.min(p.maxHp, p.hp + 55);
         p.boostTimer = Math.max(p.boostTimer, 2.2);
@@ -3037,14 +3049,14 @@
         this.playSfxAndSync('revive', isOnlineHost);
         this.emitBurst(p.x, p.y, '#69f0ae', 20, isOnlineHost, floor, 'plus');
         this.emitSkillFx({ kind: 'heal_mist', x: p.x, y: p.y, r: 1.9, color: '#69f0ae', life: 0.75, maxLife: 0.75, floor }, isOnlineHost);
-        this.emitCallout(p.x, p.y - 0.6, '🍵 HỒI +55 HP!', '#69f0ae', isOnlineHost, floor);
+        this.emitCallout(p.x, p.y - 0.6, '❤️‍🩹 HỒI +55 HP & TĂNG TỐC!', '#69f0ae', isOnlineHost, floor);
       } else if (g === 'vong_tran') {
         st.wards.push({ floor, x: p.x, y: p.y, radius: 3.1, life: 4.5, maxLife: 4.5 });
         this.playSfxAndSync('shield', isOnlineHost);
         this.emitRing(p.x, p.y, 0.4, 3.1, '#ce93d8', 0.55, isOnlineHost, floor);
         this.emitBurst(p.x, p.y, '#ffd54f', 20, isOnlineHost, floor, 'rune');
         this.emitSkillFx({ kind: 'ward_cast', x: p.x, y: p.y, r: 3.1, color: '#ce93d8', life: 0.7, maxLife: 0.7, floor }, isOnlineHost);
-        this.emitCallout(p.x, p.y - 0.65, '☯️ BÙA BÁT QUÁI — VÒNG TRẤN TÀ!', '#e1bee7', isOnlineHost, floor);
+        this.emitCallout(p.x, p.y - 0.65, '⏩ VÒNG TĂNG TỐC NGHI LỄ (+50%)!', '#e1bee7', isOnlineHost, floor);
       } else if (g === 'kinh_tam_linh') {
         for (const ally of st.players) {
           if (!ally.isWarden && Math.hypot(ally.x - p.x, ally.y - p.y) < 14) {
@@ -3057,7 +3069,7 @@
         this.playSfxAndSync('pickup', isOnlineHost);
         this.emitRing(p.x, p.y, 0.3, 8.5, '#4fc3f7', 0.75, isOnlineHost, floor);
         this.emitSkillFx({ kind: 'psychic_scan', x: p.x, y: p.y, r: 8.5, color: '#4fc3f7', life: 0.85, maxLife: 0.85, floor }, isOnlineHost);
-        this.emitCallout(p.x, p.y - 0.65, '👁️ KÍNH TÂM LINH — QUÉT BẢN ĐỒ!', '#4fc3f7', isOnlineHost, floor);
+        this.emitCallout(p.x, p.y - 0.65, '👁️ SOI MAP & LỘ BOSS (6s)!', '#4fc3f7', isOnlineHost, floor);
       } else if (g === 'ho_phu_xung_kich') {
         p.dashVx = fx * 10.2;
         p.dashVy = fy * 10.2;
@@ -3065,10 +3077,10 @@
         this.playSfxAndSync('dash', isOnlineHost);
         this.emitBurst(p.x, p.y, '#ffb74d', 20, isOnlineHost, floor, 'spark');
         this.emitSkillFx({ kind: 'exorcist_charge', x: p.x, y: p.y, ang, color: '#ffca28', life: 0.42, maxLife: 0.42, floor }, isOnlineHost);
-        this.emitCallout(p.x, p.y - 0.65, '💥 HỘ PHÙ XUNG KÍCH!', '#ffca28', isOnlineHost, floor);
+        this.emitCallout(p.x, p.y - 0.65, '⚡ LAO HÚC CHOÁNG!', '#ffca28', isOnlineHost, floor);
         for (const w of wardens) {
           if ((w.floor || 0) === floor && Math.hypot(w.x - p.x, w.y - p.y) < 3.1) {
-            this.damageAndStunWarden(w, 35, 1.7, p.x, p.y, '💥 HÚC CHOÁNG 1.7s!', isOnlineHost);
+            this.damageAndStunWarden(w, 35, 1.7, p.x, p.y, '⚡ HÚC CHOÁNG 1.7s!', isOnlineHost);
           }
         }
       } else if (g === 'huong_hoi_sinh') {
@@ -3076,7 +3088,7 @@
         this.emitRing(p.x, p.y, 0.3, 4.8, '#69f0ae', 0.65, isOnlineHost, floor);
         this.emitSkillFx({ kind: 'heal_mist', x: p.x, y: p.y, r: 4.8, color: '#69f0ae', life: 1.15, maxLife: 1.15, floor }, isOnlineHost);
         this.emitBurst(p.x, p.y, '#69f0ae', 20, isOnlineHost, floor, 'leaf');
-        this.emitCallout(p.x, p.y - 0.65, '🌿 NHANG HỒI SINH (+42 HP)!', '#69f0ae', isOnlineHost, floor);
+        this.emitCallout(p.x, p.y - 0.65, '💚 HỒI MÁU ĐỘI (+42 HP)!', '#69f0ae', isOnlineHost, floor);
         for (const ally of st.players) {
           if (!ally.isWarden && ally.status === 'alive' && ally.inCloset < 0 && (ally.floor || 0) === floor && Math.hypot(ally.x - p.x, ally.y - p.y) < 4.8) {
             ally.hp = Math.min(ally.maxHp, ally.hp + 42);
@@ -3117,7 +3129,7 @@
           let hitWarden = false;
           for (const w of wardens) {
             if ((w.floor || 0) === fl && Math.hypot(w.x - pr.x, w.y - pr.y) < 0.85) {
-              this.damageAndStunWarden(w, 45, 2.4, pr.x, pr.y, '🧿 TRÚNG BÙA! TRÓI 2.4s!', isOnlineHost);
+              this.damageAndStunWarden(w, 45, 2.4, pr.x, pr.y, '🎯 TRÓI CHOÁNG XA! (2.4s)', isOnlineHost);
               hitWarden = true;
               break;
             }
@@ -3136,10 +3148,10 @@
             this.emitBurst(pr.x, pr.y, '#ff5252', 30, isOnlineHost, fl, 'spark');
             this.emitRing(pr.x, pr.y, 0.2, 4.4, '#ffab40', 0.52, isOnlineHost, fl);
             this.emitSkillFx({ kind: 'firecracker_boom', x: pr.x, y: pr.y, r: 3.4, color: '#ffab40', life: 0.55, maxLife: 0.55, floor: fl }, isOnlineHost);
-            this.emitPing(pr.x, pr.y, '#ff5252', `🧨 TIẾNG PHÁO NỔ (T${fl + 1})!`, isOnlineHost, fl);
+            this.emitPing(pr.x, pr.y, '#ff5252', `💣 NỔ ĐÁNH LẠC HƯỚNG (T${fl + 1})!`, isOnlineHost, fl);
             for (const w of wardens) {
               if ((w.floor || 0) === fl && Math.hypot(w.x - pr.x, w.y - pr.y) < 3.0) {
-                this.damageAndStunWarden(w, 25, 1.5, pr.x, pr.y, '🧨 CHOÁNG PHÁO NỔ!', isOnlineHost);
+                this.damageAndStunWarden(w, 25, 1.5, pr.x, pr.y, '💣 CHOÁNG LẠC HƯỚNG!', isOnlineHost);
               }
             }
             st.projectiles.splice(i, 1);
@@ -3198,7 +3210,7 @@
         const aliveRunners = st.players.filter(p => !p.isWarden && p.status === 'alive' && p.inCloset < 0);
         const downedRunners = st.players.filter(p => !p.isWarden && p.status === 'downed');
 
-        // Pick closest visible/revealed runner (same floor OR globally revealed; flashlight OFF & sneaking boost stealth!)
+        // Pick closest visible/revealed runner (same floor OR globally revealed; flashlight OFF boosts stealth!)
         let chase = null, bestD = 999;
         for (const r of aliveRunners) {
           const sameFloor = (r.floor || 0) === fl;
@@ -3207,7 +3219,6 @@
           const inBush = sameFloor && rGrid[Math.floor(r.y)] && rGrid[Math.floor(r.y)][Math.floor(r.x)] === this.T.BUSH;
           let detectDist = inBush ? 2.5 : 8.8;
           if (!r.flashlightOn) detectDist *= 0.62;
-          if (r.sneaking) detectDist *= 0.72;
           const visible = r.revealedTimer > 0 || bot.huntAuraTimer > 0 || (sameFloor && d < detectDist);
           if (visible && d < bestD) { bestD = d; chase = r; }
         }
@@ -3307,7 +3318,7 @@
           if (wDef.id === 'ma_troi' && aliveRunners.length > 0) skill2 = true;
         }
 
-        return { dx, dy, sprint, sneak: false, interact, attack, skill1, skill2, useItem, speedFactor: cfg.speed };
+        return { dx, dy, sprint, interact, attack, skill1, skill2, useItem, speedFactor: cfg.speed };
       }
 
       // ===== BOT RUNNER AI (2-FLOOR + HIDING SPOTS + STAIRS + MULTI-BOSS + 8 GEAR ITEMS) =====
@@ -3328,7 +3339,7 @@
         let dx = ally ? ally.x - bot.x : (wSameFloor ? bot.x - w.x : 0);
         let dy = ally ? ally.y - bot.y : (wSameFloor ? bot.y - w.y : 0);
         const l = Math.hypot(dx, dy) || 1;
-        return { dx: dx / l, dy: dy / l, sprint: false, sneak: false, interact: false, attack: false, skill1: false, skill2: false, useItem: false, speedFactor: 1 };
+        return { dx: dx / l, dy: dy / l, sprint: false, interact: false, attack: false, skill1: false, skill2: false, useItem: false, speedFactor: 1 };
       }
 
       // Use healing medicine / incense if low HP or hurt ally nearby!
@@ -3358,7 +3369,7 @@
         if (combatSlot) {
           const dx = w.x - bot.x, dy = w.y - bot.y, l = Math.hypot(dx, dy) || 1;
           return {
-            dx: dx / l, dy: dy / l, sprint: true, sneak: false, interact: false, attack: false,
+            dx: dx / l, dy: dy / l, sprint: true, interact: false, attack: false,
             skill1: combatSlot === 's1', skill2: false, useItem: combatSlot === 'it', speedFactor: cfg.speed
           };
         }
@@ -3367,12 +3378,12 @@
         if (wDist > 3.1 && bot.stairCd <= 0) {
           const emptyCl = this.findNearCloset(bot, true);
           if (emptyCl && Math.random() < 0.35) {
-            return { dx: 0, dy: 0, sprint: false, sneak: false, interact: false, attack: false, skill1: false, skill2: false, useItem: false, enterCloset: emptyCl, speedFactor: cfg.speed };
+            return { dx: 0, dy: 0, sprint: false, interact: false, attack: false, skill1: false, skill2: false, useItem: false, enterCloset: emptyCl, speedFactor: cfg.speed };
           }
           // Or escape to the other floor via nearby staircase!
           const nearSt = this.findNearStair(bot);
           if (nearSt && Math.random() < 0.45) {
-            return { dx: 0, dy: 0, sprint: false, sneak: false, interact: false, attack: false, skill1: false, skill2: false, useItem: false, useStair: nearSt, speedFactor: cfg.speed };
+            return { dx: 0, dy: 0, sprint: false, interact: false, attack: false, skill1: false, skill2: false, useItem: false, useStair: nearSt, speedFactor: cfg.speed };
           }
         }
 
@@ -3396,7 +3407,7 @@
         }
         const dx = mem.next[0] + 0.5 - bot.x, dy = mem.next[1] + 0.5 - bot.y;
         const l = Math.hypot(dx, dy) || 1;
-        return { dx: dx / l, dy: dy / l, sprint: !bot.fatigued && bot.stamina > 20, sneak: false, interact: false, attack: false, skill1, skill2: false, useItem, speedFactor: cfg.speed };
+        return { dx: dx / l, dy: dy / l, sprint: !bot.fatigued && bot.stamina > 20, interact: false, attack: false, skill1, skill2: false, useItem, speedFactor: cfg.speed };
       }
 
       // Priority 1: Rescue captured (1st strike!) or downed teammate (cross-floor aware!)
@@ -3405,7 +3416,7 @@
       const helpAlly = st.players.find(o => o !== bot && !o.isWarden && (o.status === 'captured' || o.status === 'downed') && isAreaSafe(o.x, o.y, o.floor || 0));
       if (helpAlly && (helpAlly.status === 'captured' || Math.hypot(helpAlly.x - bot.x, helpAlly.y - bot.y) < 18)) {
         if ((helpAlly.floor || 0) === fl && Math.hypot(helpAlly.x - bot.x, helpAlly.y - bot.y) < 1.65) {
-          return { dx: 0, dy: 0, sprint: false, sneak: false, interact: true, attack: false, skill1, skill2: false, useItem, speedFactor: cfg.speed };
+          return { dx: 0, dy: 0, sprint: false, interact: true, attack: false, skill1, skill2: false, useItem, speedFactor: cfg.speed };
         }
         return this.steerBotToFloor(bot, mem, bx, by, helpAlly.floor || 0, Math.floor(helpAlly.x), Math.floor(helpAlly.y), cfg, true, skill1, useItem);
       }
@@ -3420,7 +3431,7 @@
         }
         const gd = Math.hypot(bestGate.x - bot.x, bestGate.y - bot.y);
         if (fl === 0 && !bestGate.open && gd < 1.95) {
-          return { dx: 0, dy: 0, sprint: false, sneak: false, interact: true, attack: false, skill1, skill2: false, useItem, speedFactor: cfg.speed };
+          return { dx: 0, dy: 0, sprint: false, interact: true, attack: false, skill1, skill2: false, useItem, speedFactor: cfg.speed };
         }
         const gy = bestGate.side === 'top' ? 1 : C.ROWS - 2;
         return this.steerBotToFloor(bot, mem, bx, by, 0, Math.floor(bestGate.x), gy, cfg, true, skill1, useItem);
@@ -3438,7 +3449,7 @@
           });
           const ch = unopened[0];
           if ((ch.floor || 0) === fl && Math.hypot(ch.x - bot.x, ch.y - bot.y) < 1.55) {
-            return { dx: 0, dy: 0, sprint: false, sneak: false, interact: true, attack: false, skill1, skill2: false, useItem, speedFactor: cfg.speed };
+            return { dx: 0, dy: 0, sprint: false, interact: true, attack: false, skill1, skill2: false, useItem, speedFactor: cfg.speed };
           }
           if (Math.hypot(ch.x - bot.x, ch.y - bot.y) < 20) {
             return this.steerBotToFloor(bot, mem, bx, by, ch.floor || 0, Math.floor(ch.x), Math.floor(ch.y), cfg, false, skill1, useItem);
@@ -3468,12 +3479,12 @@
             if (wardSlot === 's1') skill1 = true;
             else useItem = true;
           }
-          return { dx: 0, dy: 0, sprint: false, sneak: false, interact: true, attack: false, skill1, skill2: false, useItem, speedFactor: cfg.speed };
+          return { dx: 0, dy: 0, sprint: false, interact: true, attack: false, skill1, skill2: false, useItem, speedFactor: cfg.speed };
         }
         return this.steerBotToFloor(bot, mem, bx, by, al.floor || 0, Math.floor(al.x), Math.floor(al.y), cfg, false, skill1, useItem);
       }
 
-      return { dx: 0, dy: 0, sprint: false, sneak: false, interact: false, attack: false, skill1: false, skill2: false, useItem: false, speedFactor: cfg.speed };
+      return { dx: 0, dy: 0, sprint: false, interact: false, attack: false, skill1: false, skill2: false, useItem: false, speedFactor: cfg.speed };
     }
 
     steerBotToFloor(bot, mem, bx, by, targetFloor, gx, gy, cfg, wantSprint, skill1, useItem) {
@@ -3734,7 +3745,7 @@
           +p.banishedTimer.toFixed(1), +p.attackAnim.toFixed(2), +p.reviveProg.toFixed(2), +p.banishProg.toFixed(2),
           +p.attackCd.toFixed(1), p.captureCount || 0, +p.captureTimer.toFixed(1),
           p.floor || 0, typeof p.inCloset === 'number' ? p.inCloset : -1,
-          p.flashlightOn ? 1 : 0, p.gear2 || '', p.sneaking ? 1 : 0
+          p.flashlightOn ? 1 : 0, p.gear2 || ''
         ])
       });
     }

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=13">
+  <link rel="stylesheet" href="css/style.css?v=14">
 </head>
 <body>
   <header class="topbar">
@@ -28,7 +28,7 @@
       <button id="btn-touch-toggle" class="icon-btn hidden" title="Bật/tắt phím ảo">📱 Phím ảo</button>
       <button id="btn-switch-ritual-map" class="icon-btn hidden" title="Chuyển nhanh sang bản đồ 4v1 ngẫu nhiên khác">🗺️ Đổi Map 4v1</button>
       <button id="btn-help" class="icon-btn">❓ Luật chơi</button>
-      <button id="btn-back-lobby" class="icon-btn hidden">🏠 Về sảnh</button>
+      <button id="btn-back-lobby" class="icon-btn danger hidden" title="Thoát trận đấu đang chơi (Esc)">🚪 Thoát game</button>
     </div>
   </header>
 
@@ -322,13 +322,15 @@
 
       <div class="canvas-frame">
         <canvas id="game-canvas" width="1012" height="660"></canvas>
+        <button id="btn-canvas-quit" class="canvas-quit-btn" type="button" title="Thoát game bất kỳ lúc nào (Esc)">🚪 Thoát game</button>
       </div>
 
       <div class="game-footer">
         <div class="emote-bar" id="emote-bar"></div>
         <div class="controls-legend" id="controls-legend">
-          Di chuyển: <b>WASD / Mũi tên</b> • Chạy nhanh: <b>Shift</b> • Chiêu: <b>Space / E</b> • Biểu cảm: <b>1-4</b>
+          Đi bộ: <b>WASD / Mũi tên</b> • Chạy nhanh: <b>Shift</b> • Chiêu: <b>Space / E</b> • Biểu cảm: <b>1-4</b> • <b>Esc</b>: Thoát
         </div>
+        <button id="btn-quit-game" class="btn-quit-game" type="button" title="Thoát trận đấu bất kỳ lúc nào (Esc)">🚪 Thoát game</button>
       </div>
 
       <!-- Mobile / Virtual Touch Controls -->
@@ -339,12 +341,11 @@
           <div></div><button class="touch-btn" data-t="0" data-k="d">▼</button><div></div>
         </div>
         <div class="touch-actions">
-          <button class="touch-action-btn sneak hidden" id="btn-touch-sneak" data-t="0" data-k="sneak">🤫<br>Đi nhẹ</button>
           <button class="touch-action-btn" data-t="0" data-k="sprint">⚡<br>Chạy</button>
           <button class="touch-action-btn light hidden" id="btn-touch-light" data-t="0" data-k="light">🔦<br>Đèn</button>
           <button class="touch-action-btn interact hidden" id="btn-touch-interact" data-t="0" data-k="interact">🕯️<br>Tương tác</button>
-          <button class="touch-action-btn skill" data-t="0" data-k="skill">✨<br>Ô 1/Chiêu</button>
-          <button class="touch-action-btn item hidden" id="btn-touch-sub" data-t="0" data-k="sub">🧿<br>Ô 2</button>
+          <button class="touch-action-btn skill" id="btn-touch-skill" data-t="0" data-k="skill">✨<br>Ô 1/Chiêu</button>
+          <button class="touch-action-btn item hidden" id="btn-touch-sub" data-t="0" data-k="sub">🎒<br>Ô 2</button>
         </div>
       </div>
     </section>
@@ -367,6 +368,21 @@
     </div>
   </div>
 
+  <!-- ==================== IN-GAME QUIT MODAL ==================== -->
+  <div id="modal-quit" class="modal-backdrop hidden">
+    <div class="modal-card modal-quit-card">
+      <h2 class="result-title">🚪 Thoát Game?</h2>
+      <p id="quit-modal-sub" class="result-sub">Bạn có thể thoát trận đấu bất kỳ lúc nào và quay về sảnh chính.</p>
+      <div class="modal-actions">
+        <button id="btn-quit-resume" class="btn-outline">▶ Tiếp tục chơi (Esc)</button>
+        <button id="btn-quit-confirm" class="btn-danger">🚪 Thoát về sảnh</button>
+      </div>
+      <div id="quit-online-row" class="hidden" style="margin-top:10px;">
+        <button id="btn-quit-disconnect" class="btn-outline" style="width:100%; border-color:#ef5350; color:#c62828;">🔌 Thoát & Rời Phòng Online</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== HELP / GUIDE MODAL ==================== -->
   <div id="modal-help" class="modal-backdrop hidden">
     <div class="modal-card">
@@ -377,10 +393,10 @@
       <ul class="help-list">
         <li><b>🕯️ Chế độ Đêm Nghi Thức (Tùy chọn tối đa 5 người: 1–2 Boss vs 1–4 Người Chạy • 48 Map 2 Tầng):</b>
           <ul>
-            <li><b>Điều khiển 3 tốc độ & Đèn pin:</b> <code>WASD / Mũi tên</code> đi bộ bình thường • Giữ <code>Shift</code> <b>đi nhẹ nhàng</b> (không bụi, khó bị phát hiện) • Giữ <code>C</code> hoặc <code>Alt</code> (hoặc <code>V</code>) <b>chạy nhanh tốn thể lực</b> <i>(đã thay nút Ctrl để không bao giờ bị văng tab trình duyệt khi bấm kèm W!)</i> • Bấm <code>T</code> hoặc <b>Chuột Phải</b> bật/tắt <b>Đèn Pin</b> (tắt đèn giảm tầm nhìn nhưng giúp ẩn thân trước Boss!).</li>
-            <li><b>Ngoại hình & 8 Vật phẩm Rương Cổ (2 ô đồ):</b> Phe Chạy tùy biến <b>tóc, màu tóc, mũ, trang phục</b> tự do. Toàn bộ kỹ năng (<i>Bùa Bát Quái, Kính Tâm Linh, Hộ Phù Xung Kích, Nhang Hồi Sinh, Gậy Trừ Tà, Bùa Định Thân, Pháo Lạc Hướng, Thuốc Thảo Dược</i>) đều tìm thấy trong <b>Rương Cổ</b> — dùng bằng <code>E</code> (Ô 1) và <code>Q / Space</code> (Ô 2)!</li>
+            <li><b>Điều khiển & Đèn pin:</b> <code>WASD / Mũi tên</code> đi bộ mặc định • Giữ <code>Shift</code> <b>chạy nhanh tốn thể lực</b> • Bấm <code>T</code> hoặc <b>Chuột Phải</b> bật/tắt <b>Đèn Pin</b> (tắt đèn giảm tầm nhìn nhưng giúp ẩn thân trước Boss!) • Bấm <code>Esc</code> hoặc nút <b>🚪 Thoát game</b> để thoát bất kỳ lúc nào.</li>
+            <li><b>Ngoại hình & 8 Vật phẩm Rương Cổ (2 ô đồ):</b> Phe Chạy tùy biến <b>tóc, màu tóc, mũ, trang phục</b> tự do. Ấn <code>F</code> cạnh <b>Rương Cổ</b> để <b>mở ngay lập tức</b> (không cần minigame) và nhặt vật phẩm chức năng (<i>❤️‍🩹 Hồi máu +55, 💚 Hồi máu đội, ⚔️ Đánh choáng gần, 🎯 Trói choáng xa, ⚡ Lao húc choáng, 💣 Đánh lạc hướng, ⏩ Tăng tốc nghi lễ, 👁️ Soi map & Boss</i>) — dùng bằng <code>E</code> (Ô 1) và <code>Q / Space</code> (Ô 2)!</li>
             <li><b>Đổi Bản Đồ Giữa Trận & Chỗ Trốn Theo Từng Map:</b> Qua <b>nửa thời gian trận đấu</b>, không gian sẽ tự động chuyển sang bản đồ mới (giữ nguyên số Tế Đàn đã xong!). Mỗi bản đồ có chỗ trốn đặc trưng riêng (Trường học: <i>Tủ đồ sinh viên & Buồng vệ sinh</i>; Bệnh viện: <i>Rèm giường bệnh & Tủ thuốc</i>; Nghĩa trang: <i>Quan tài & Hốc đá</i>; Rừng thiêng: <i>Hốc cây cổ thụ & Lều bạt</i>...).</li>
-            <li><b>Nghi Lễ & Minigame Nối Điểm Mở Cổng:</b> Làm <b>5 Tế Đàn</b> (3 ở T1 + 2 ở T2) bằng Minigame Vòng Xanh (<code>F</code> rồi ấn <code>Q/Space</code>). Khi đủ 5/5 Tế Đàn, đứng cạnh Cổng Thoát (T1) bấm <code>F</code> để giải <b>Minigame Nối Điểm (3 vòng tăng dần độ khó)</b> bằng cách kéo chuột/chạm nối các chấm cùng màu không cắt nhau!</li>
+            <li><b>Nghi Lễ (Độ khó tăng dần) & Minigame Nối Điểm Mở Cổng:</b> Làm <b>5 Tế Đàn</b> (3 ở T1 + 2 ở T2) bằng Minigame Vòng Xanh (<code>F</code> rồi ấn <code>Q/Space</code>) — thời gian nghi lễ tăng thêm 20% và <b>tốc độ vòng tăng dần</b> theo tiến độ & số Tế Đàn! Khi đủ 5/5 Tế Đàn, đứng cạnh Cổng Thoát (T1) bấm <code>F</code> để giải <b>Minigame Nối Điểm (3 vòng tăng dần độ khó)</b> bằng cách kéo chuột/chạm nối các chấm cùng màu không cắt nhau!</li>
             <li><b>Phe Đuổi (Boss):</b> Đánh trúng Phe Chạy sẽ <b>hút máu hồi HP</b>, đồng thời <b>sức mạnh & kỹ năng tăng dần theo số Nghi Lễ</b> Phe Chạy đã hoàn thành! Nếu Phe Chạy đánh hạ gục Boss (hết máu), Boss sẽ bị choáng suy yếu <b>15.5 giây</b>! <b>Luật bắt:</b> Bắt lần 1 đồng đội cứu được, lần 2 chết ngay — nếu người cuối bị bắt không còn ai sống sót, trận kết thúc luôn!</li>
           </ul>
         </li>
@@ -396,17 +412,17 @@
 
   <!-- MQTT over WSS + silent auto-WebRTC P2P upgrade (0 VND free, works over 4G & distant Wi-Fi!) -->
   <script src="https://cdn.jsdelivr.net/npm/mqtt/dist/mqtt.min.js" defer onerror="var s=document.createElement('script');s.src='https://unpkg.com/mqtt/dist/mqtt.min.js';document.head.appendChild(s);"></script>
-  <script src="js/config.js?v=13" defer></script>
-  <script src="js/constants.js?v=13" defer></script>
-  <script src="js/audio.js?v=13" defer></script>
-  <script src="js/maps.js?v=13" defer></script>
-  <script src="js/renderer.js?v=13" defer></script>
-  <script src="js/ai.js?v=13" defer></script>
-  <script src="js/ritual-data.js?v=13" defer></script>
-  <script src="js/ritual-engine.js?v=13" defer></script>
-  <script src="js/ritual-renderer.js?v=13" defer></script>
-  <script src="js/extras.js?v=13" defer></script>
-  <script src="js/net.js?v=13" defer></script>
-  <script src="js/game.js?v=13" defer></script>
+  <script src="js/config.js?v=14" defer></script>
+  <script src="js/constants.js?v=14" defer></script>
+  <script src="js/audio.js?v=14" defer></script>
+  <script src="js/maps.js?v=14" defer></script>
+  <script src="js/renderer.js?v=14" defer></script>
+  <script src="js/ai.js?v=14" defer></script>
+  <script src="js/ritual-data.js?v=14" defer></script>
+  <script src="js/ritual-engine.js?v=14" defer></script>
+  <script src="js/ritual-renderer.js?v=14" defer></script>
+  <script src="js/extras.js?v=14" defer></script>
+  <script src="js/net.js?v=14" defer></script>
+  <script src="js/game.js?v=14" defer></script>
 </body>
 </html>

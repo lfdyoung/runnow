@@ -363,6 +363,15 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(def.icon, ix, iy + 1);
+
+        // Crisp function label underneath the item icon
+        const lbl = def.mapLabel || def.name;
+        ctx.font = '800 10.5px "Baloo 2", sans-serif';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(15, 18, 28, 0.92)';
+        ctx.strokeText(lbl, ix, iy + 22);
+        ctx.fillStyle = '#fff8e1';
+        ctx.fillText(lbl, ix, iy + 22);
         ctx.restore();
       }
 

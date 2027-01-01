@@ -46,10 +46,11 @@
       this.hudAccum = 0;
 
       this.keys = {};
-      this.touch = [{ u: 0, d: 0, l: 0, r: 0, sprint: 0, sneak: 0, skill: 0, interact: 0, sub: 0 }];
+      this.touch = [{ u: 0, d: 0, l: 0, r: 0, sprint: 0, skill: 0, interact: 0, sub: 0 }];
       this.skillQueued = [false, false];
       this.ritualQueue = { attack: false, skill1: false, skill2: false, useItem: false };
       this.ritualPreviewCanvas = null;
+      this.quitModalOpen = false;
 
       this.canvas = $('game-canvas');
       this.ctx = this.canvas.getContext('2d');
@@ -195,8 +196,19 @@
           this.settings.ritualMap = prev;
         };
       }
-      $('btn-back-lobby').onclick = () => this.returnToLobby();
-      $('btn-result-lobby').onclick = () => this.returnToLobby();
+      $('btn-back-lobby').onclick = () => this.requestQuitGame();
+      if ($('btn-quit-game')) $('btn-quit-game').onclick = () => this.requestQuitGame();
+      if ($('btn-canvas-quit')) {
+        $('btn-canvas-quit').addEventListener('pointerdown', (e) => e.stopPropagation());
+        $('btn-canvas-quit').onclick = (e) => { e.stopPropagation(); this.requestQuitGame(); };
+      }
+      if ($('btn-quit-resume')) $('btn-quit-resume').onclick = () => this.closeQuitModal();
+      if ($('btn-quit-confirm')) $('btn-quit-confirm').onclick = () => this.returnToLobby(false);
+      if ($('btn-quit-disconnect')) $('btn-quit-disconnect').onclick = () => this.returnToLobby(true);
+      if ($('modal-quit')) {
+        $('modal-quit').onclick = (e) => { if (e.target === $('modal-quit')) this.closeQuitModal(); };
+      }
+      $('btn-result-lobby').onclick = () => this.returnToLobby(false);
       $('btn-next-round').onclick = () => this.handleNextRoundClick();
 
       // Main Play Type Tabs
@@ -282,7 +294,7 @@
 
       // Canvas pointer events in Ritual mode (Connect-the-Dots Gate Puzzle, Skill Check, Right-Click Flashlight, Aim & Attack/Gear!)
       this.canvas.addEventListener('pointerdown', (e) => {
-        if (!this.inGame || !this.isRitualActive()) return;
+        if (!this.inGame || this.quitModalOpen || !this.isRitualActive()) return;
         const st = this.ritualEngine.state;
         if (!st || (st.phase !== 'ritual' && st.phase !== 'endgame')) return;
         const isHost = this.playType === 'online' && this.netRole === 'host';
@@ -353,7 +365,7 @@
 
       // Keyboard events
       global.addEventListener('keydown', (e) => {
-        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'AltLeft', 'AltRight'].includes(e.code)) {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) {
           if (this.inGame) e.preventDefault();
         }
         // Prevent browser shortcuts if player accidentally hits Ctrl + key in-game
@@ -362,6 +374,13 @@
         }
         if (!this.inGame) return;
         const firstDown = !this.keys[e.code];
+        if (this.quitModalOpen) {
+          if (firstDown) {
+            if (e.code === 'Escape') this.closeQuitModal();
+            else if (e.code === 'Enter') this.returnToLobby(false);
+          }
+          return;
+        }
         this.keys[e.code] = true;
 
         if (firstDown) {
@@ -377,6 +396,7 @@
                 if (gpActive) this.ritualEngine.cancelGatePuzzle();
                 else if (this.ritualEngine.skillCheck.active) this.ritualEngine.cancelSkillCheck();
                 else if (me && !me.isWarden && me.inCloset >= 0) this.ritualEngine.tryQuickTerrainAction(me, isHost, isClient);
+                else this.requestQuitGame();
               } else if (e.code === 'KeyT' && me && !me.isWarden && me.status === 'alive') {
                 this.ritualEngine.toggleFlashlight(me, isHost, isClient);
               } else if (e.code === 'KeyF' && me && me.status === 'alive') {
@@ -410,10 +430,16 @@
                   rst.spectateSlot = alive[(idx + 1) % alive.length].index;
                 }
               }
+            } else if (e.code === 'Escape') {
+              this.requestQuitGame();
             } else if (e.code === 'Space' && rst && rst.phase === 'over') {
               this.handleNextRoundClick();
             }
           } else {
+            if (e.code === 'Escape') {
+              this.requestQuitGame();
+              return;
+            }
             if (this.state && this.state.phase === 'play') {
               if (e.code === 'KeyE' || (this.playType !== 'local' && e.code === 'Space')) {
                 this.skillQueued[0] = true;
@@ -1263,6 +1289,25 @@
           }
           break;
 
+        case 'matchAbort':
+          if (this.netRole === 'client' && this.inGame) {
+            this.returnToLobby(false, true);
+            this.setOnlineStatus('', 'Chủ phòng đã thoát trận đấu hiện tại và quay về sảnh.');
+          }
+          break;
+
+        case 'rquit':
+          if (this.netRole === 'host' && this.inGame && this.isRitualActive()) {
+            const rst = this.ritualEngine.state;
+            const qp = rst && rst.players[msg.sl];
+            if (qp && !qp.isBot) {
+              qp.isBot = true;
+              qp.peerId = null;
+              this.ritualEngine.emitCallout(qp.x, qp.y - 0.7, `🤖 Bot thay thế ${qp.name}!`, '#ffd54f', true, qp.floor || 0);
+            }
+          }
+          break;
+
         case 'cpos':
           if (this.netRole === 'host' && this.state && this.state.players[1]) {
             const p1 = this.state.players[1];
@@ -1485,6 +1530,8 @@
     showGameScreen(isRitual = false) {
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       this.inGame = true;
+      this.quitModalOpen = false;
+      if ($('modal-quit')) $('modal-quit').classList.add('hidden');
       this.skillQueued = [false, false];
       this.ritualQueue = { attack: false, skill1: false, skill2: false, useItem: false };
       this.remoteState.hasData = false;
@@ -1506,7 +1553,7 @@
       $('btn-touch-interact').classList.toggle('hidden', !isRitual);
       $('btn-touch-sub').classList.toggle('hidden', !isRitual);
       if ($('btn-touch-light')) $('btn-touch-light').classList.toggle('hidden', !isRitual);
-      if ($('btn-touch-sneak')) $('btn-touch-sneak').classList.toggle('hidden', !isRitual);
+      if ($('btn-touch-skill') && !isRitual) $('btn-touch-skill').innerHTML = '✨<br>Chiêu';
 
       // Switch MP3 background track according to active game mode!
       if (RN.Audio.playMusic) {
@@ -1516,26 +1563,88 @@
       }
 
       if (isRitual) {
-        $('controls-legend').innerHTML = 'Đi bộ: <b>WASD/Mũi tên</b> • Đi nhẹ: <b>Shift</b> • Chạy nhanh: <b>C / Alt</b> • Đèn pin: <b>T / Chuột Phải</b> • <b>[F]</b>: Rương / Tế Đàn / Nối Mạch Cổng / Cầu Thang / Trốn • Đồ/Chiêu: <b>E / Q / R</b>';
+        $('controls-legend').innerHTML = 'Đi bộ: <b>WASD / Mũi tên</b> • Chạy nhanh: <b>Shift</b> • Đèn pin: <b>T / Chuột Phải</b> • <b>[F]</b>: Mở Rương / Tế Đàn / Cổng / Thang / Trốn • Đồ/Chiêu: <b>E / Q / R</b> • <b>Esc</b>: Thoát';
       } else {
         $('controls-legend').innerHTML = this.playType === 'local'
-          ? '<b>Người 1:</b> WASD + LShift (nhanh) + E (chiêu) &nbsp;|&nbsp; <b>Người 2:</b> Mũi tên + RShift/Enter (nhanh) + M (chiêu)'
-          : 'Di chuyển: <b>WASD / Mũi tên</b> • Chạy nhanh: <b>Shift</b> • Chiêu: <b>Space / E</b> • Biểu cảm: <b>1-4</b>';
+          ? '<b>Người 1:</b> WASD + LShift (nhanh) + E (chiêu) &nbsp;|&nbsp; <b>Người 2:</b> Mũi tên + RShift/Enter (nhanh) + M (chiêu) • <b>Esc</b>: Thoát'
+          : 'Đi bộ: <b>WASD / Mũi tên</b> • Chạy nhanh: <b>Shift</b> • Chiêu: <b>Space / E</b> • Biểu cảm: <b>1-4</b> • <b>Esc</b>: Thoát';
       }
     }
 
-    returnToLobby() {
+    requestQuitGame() {
+      if (!this.inGame) return;
+      const isOver = (this.isRitualActive() && this.ritualEngine.state.phase === 'over') ||
+        (this.state && this.state.phase === 'over') ||
+        !$('modal-result').classList.contains('hidden');
+      if (isOver) {
+        this.returnToLobby(false);
+        return;
+      }
       RN.Audio.play('click');
+      this.quitModalOpen = true;
+      this.keys = {};
+      if ($('quit-modal-sub')) {
+        $('quit-modal-sub').textContent = this.playType === 'online'
+          ? (this.netRole === 'host'
+            ? 'Bạn đang làm Chủ phòng — thoát sẽ đưa cả phòng về sảnh.'
+            : 'Bạn đang chơi Online — thoát trận sẽ để Bot thay bạn tiếp tục.')
+          : 'Trận đấu đang tạm dừng. Bạn có chắc muốn thoát về sảnh chính?';
+      }
+      if ($('quit-online-row')) {
+        $('quit-online-row').classList.toggle('hidden', !(this.playType === 'online' && RN.Net.connected));
+      }
+      if ($('modal-quit')) $('modal-quit').classList.remove('hidden');
+    }
+
+    closeQuitModal() {
+      if (!this.quitModalOpen) return;
+      RN.Audio.play('click');
+      this.quitModalOpen = false;
+      this.keys = {};
+      if ($('modal-quit')) $('modal-quit').classList.add('hidden');
+    }
+
+    returnToLobby(alsoDisconnect = false, fromRemoteAbort = false) {
+      RN.Audio.play('click');
+      if (!fromRemoteAbort && this.inGame && this.playType === 'online' && RN.Net.connected) {
+        if (this.netRole === 'host') {
+          RN.Net.send({ t: 'matchAbort' });
+        } else if (this.netRole === 'client' && this.isRitualActive()) {
+          RN.Net.send({ t: 'rquit', sl: this.ritualEngine.state.mySlot });
+        }
+      }
+      if (this.ritualEngine) {
+        this.ritualEngine.cancelSkillCheck();
+        this.ritualEngine.cancelGatePuzzle();
+      }
+      this.quitModalOpen = false;
       this.inGame = false;
+      this.keys = {};
+      this.touch = [{ u: 0, d: 0, l: 0, r: 0, sprint: 0, skill: 0, interact: 0, sub: 0 }];
       this.state = null;
       this.ritualEngine.state = null;
+      if ($('modal-quit')) $('modal-quit').classList.add('hidden');
       $('modal-result').classList.add('hidden');
+      $('modal-help').classList.add('hidden');
       $('screen-game').classList.add('hidden');
       $('screen-lobby').classList.remove('hidden');
       $('btn-back-lobby').classList.add('hidden');
       $('btn-touch-toggle').classList.add('hidden');
       if ($('btn-switch-ritual-map')) $('btn-switch-ritual-map').classList.add('hidden');
+      RN.Audio.updateHeartbeat(0, 0);
       if (RN.Audio.playMusic) RN.Audio.playMusic('sanhcho');
+
+      if (alsoDisconnect && this.playType === 'online') {
+        RN.Net.disconnect();
+        this.netRole = null;
+        this.remoteInfo.connected = false;
+        this.onlinePeers.clear();
+        this.onlineRoster = [];
+        $('host-code-box').classList.add('hidden');
+        $('btn-disconnect').classList.add('hidden');
+        $('online-roster').classList.add('hidden');
+        $('join-room-section').classList.remove('hidden');
+      }
       this.refreshLobbyUI();
     }
 
@@ -1819,14 +1928,12 @@
       if (k.KeyW || k.ArrowUp || this.touch[0].u) dy -= 1;
       if (k.KeyS || k.ArrowDown || this.touch[0].d) dy += 1;
       if (dx && dy) { dx *= 0.7071; dy *= 0.7071; }
-      // Hold Shift = Quiet Sneak; Normal = Walk; Hold C / Alt / V = Sprint (no Ctrl+W browser tab close!)
-      const sneak = !!(k.ShiftLeft || k.ShiftRight || this.touch[0].sneak);
-      const sprint = !!(k.KeyC || k.AltLeft || k.AltRight || k.KeyV || this.touch[0].sprint);
+      // Default = Walk; Hold Shift = Sprint (drains Stamina); Sneak/Crouch removed!
+      const sprint = !!(k.ShiftLeft || k.ShiftRight || this.touch[0].sprint);
       const interact = !!(k.KeyF || this.touch[0].interact);
       const out = {
         dx,
         dy,
-        sneak,
         sprint,
         interact,
         attack: this.ritualQueue.attack,
@@ -1894,26 +2001,32 @@
             }
           }
         } else if (this.isRitualActive()) {
-          const inp = this.readRitualInput();
-          if (this.playType === 'online' && this.netRole === 'client') {
-            this.ritualEngine.updateClient(dt, inp);
-          } else {
-            this.ritualEngine.updateHostOrLocal(dt, inp, this.playType === 'online' && this.netRole === 'host');
+          const pausedLocal = this.quitModalOpen && this.playType !== 'online';
+          if (!pausedLocal) {
+            const inp = this.readRitualInput();
+            if (this.playType === 'online' && this.netRole === 'client') {
+              this.ritualEngine.updateClient(dt, inp);
+            } else {
+              this.ritualEngine.updateHostOrLocal(dt, inp, this.playType === 'online' && this.netRole === 'host');
+            }
           }
-          this.ritualRenderer.render(this.ctx, this.ritualEngine, this.clock, dt);
+          this.ritualRenderer.render(this.ctx, this.ritualEngine, this.clock, pausedLocal ? 0 : dt);
           this.hudAccum += dt;
           if (this.hudAccum >= 0.12) {
             this.hudAccum = 0;
             this.updateRitualHUD();
           }
         } else if (this.state) {
-          if (this.playType === 'online' && this.netRole === 'client') {
-            this.updateClient(dt);
-          } else {
-            this.updateHostOrLocal(dt);
+          const pausedLocal = this.quitModalOpen && this.playType !== 'online';
+          if (!pausedLocal) {
+            if (this.playType === 'online' && this.netRole === 'client') {
+              this.updateClient(dt);
+            } else {
+              this.updateHostOrLocal(dt);
+            }
           }
           const viewerIdx = (this.playType === 'online' && this.netRole === 'client') ? 1 : 0;
-          this.renderer.render(this.ctx, this.state, viewerIdx, this.clock, dt);
+          this.renderer.render(this.ctx, this.state, viewerIdx, this.clock, pausedLocal ? 0 : dt);
           this.hudAccum += dt;
           if (this.hudAccum >= 0.1) {
             this.hudAccum = 0;
@@ -2586,7 +2699,7 @@
           p.fatigued = false;
           this.playSfxAndSync('pickup');
           this.emitBurst(p.x, p.y, '#ffca28', 16);
-          this.emitCallout(p.x, p.y - 0.5, '🩴 DÉP TỔ ONG!', '#ffca28');
+          this.emitCallout(p.x, p.y - 0.5, '⚡ TĂNG TỐC + ĐẦY PIN!', '#ffca28');
           break;
         case 'chuoi':
           st.traps.push({
@@ -2597,25 +2710,25 @@
             life: 14
           });
           this.playSfxAndSync('pickup');
-          this.emitCallout(p.x, p.y - 0.5, '🍌 THẢ VỎ CHUỐI!', '#ffee58');
+          this.emitCallout(p.x, p.y - 0.5, '⚠️ ĐẶT BẪY CHOÁNG!', '#ffee58');
           break;
         case 'khoi':
           st.smokes.push({ x: p.x, y: p.y, life: 4.2 });
           this.playSfxAndSync('smoke');
-          this.emitCallout(p.x, p.y - 0.5, '💨 KHÓI RƠM MÙ MỊT!', '#eceff1');
+          this.emitCallout(p.x, p.y - 0.5, '🌫️ TẠO KHÓI MÙ!', '#eceff1');
           break;
         case 'khien':
           if (!p.isChaser) {
             p.shield = true;
             this.playSfxAndSync('shield');
             this.emitBurst(p.x, p.y, '#69f0ae', 16);
-            this.emitCallout(p.x, p.y - 0.5, '🛡️ KHIÊN LÁ CHUỐI!', '#69f0ae');
+            this.emitCallout(p.x, p.y - 0.5, '🛡️ KHIÊN CHẶN BẮT!', '#69f0ae');
           } else {
             p.boostTimer = 2.8;
             p.stamina = CFG.STAMINA_MAX;
             this.playSfxAndSync('shield');
             this.emitBurst(p.x, p.y, '#ff5252', 16);
-            this.emitCallout(p.x, p.y - 0.5, '🔥 CUỒNG NỘ!', '#ff5252');
+            this.emitCallout(p.x, p.y - 0.5, '🔥 TĂNG TỐC CUỒNG NỘ!', '#ff5252');
           }
           break;
         case 'tra':
@@ -2624,7 +2737,7 @@
           p.skillCd *= 0.35;
           this.playSfxAndSync('pickup');
           this.emitBurst(p.x, p.y, '#26c6da', 16);
-          this.emitCallout(p.x, p.y - 0.5, '🧋 TRÀ ĐÁ FULL PIN!', '#4dd0e1');
+          this.emitCallout(p.x, p.y - 0.5, '🔋 HỒI THỂ LỰC + CHIÊU!', '#4dd0e1');
           break;
         case 'cong': {
           const open = [];
@@ -2648,7 +2761,7 @@
           this.playSfxAndSync('teleport');
           this.emitBurst(p.x, p.y, '#ab47bc', 22);
           this.emitRing(p.x, p.y, 0.2, 1.8, '#ce93d8', 0.4);
-          this.emitCallout(p.x, p.y - 0.5, '🌀 BIẾN HÌNH!', '#e1bee7');
+          this.emitCallout(p.x, p.y - 0.5, '🌀 DỊCH CHUYỂN!', '#e1bee7');
           break;
         }
       }
@@ -3187,15 +3300,26 @@
         return `<span class="${cls}">${icon}${you} ${p.name.slice(0, 9)}${strike}</span>`;
       }).join('');
 
-      // Dynamically label mobile touch buttons based on context (Gate Puzzle / Skill Check / Hiding Spot / Stairs / Role)!
+      // Dynamically label mobile touch buttons based on context (Gate Puzzle / Skill Check / Chest / Hiding Spot / Stairs / Held Gear)!
       const self = st.players[st.mySlot];
       if (self) {
         const bi = $('btn-touch-interact');
+        const bk = $('btn-touch-skill');
         const bs = $('btn-touch-sub');
         const bl = $('btn-touch-light');
+        const D = RN.RitualData;
         if (bl) {
           bl.classList.toggle('hidden', self.isWarden);
           bl.innerHTML = self.flashlightOn !== false ? '🔦<br>Đèn Bật' : '🌑<br>Đèn Tắt';
+        }
+        if (bk) {
+          if (self.isWarden) {
+            const wd = D.WARDEN_BY_ID[self.wardenId] || D.WARDENS[0];
+            bk.innerHTML = `${wd.skill1Icon}<br>Chiêu 1`;
+          } else {
+            const g1 = self.gear ? D.GEAR_ITEMS[self.gear] : null;
+            bk.innerHTML = g1 ? `${g1.icon}<br>${g1.shortLabel || g1.name}` : '🎒<br>Ô 1';
+          }
         }
         if (this.ritualEngine.skillCheck.active) {
           if (bi) bi.innerHTML = '🟢<br>Ấn Vòng!';
@@ -3207,15 +3331,25 @@
           if (bs) bs.innerHTML = `${ic}<br>Bước Ra`;
         } else {
           const nearGate = !self.isWarden && this.ritualEngine.findNearGate(self);
+          const nearChest = !self.isWarden && this.ritualEngine.findNearChest(self);
           const nearStair = this.ritualEngine.findNearStair(self);
           const nearCloset = this.ritualEngine.findNearCloset(self, !self.isWarden);
           if (bi) {
             if (nearGate) bi.innerHTML = '🔌<br>Nối Mạch';
+            else if (nearChest) bi.innerHTML = '📦<br>Mở Rương';
             else if (nearStair) bi.innerHTML = self.floor === 0 ? '🪜<br>Lên T2' : '🪜<br>Xuống T1';
             else if (nearCloset) bi.innerHTML = `${nearCloset.icon || '🚪'}<br>${self.isWarden ? 'Kiểm Tra' : 'Ẩn Thân'}`;
             else bi.innerHTML = self.isWarden ? '🩸<br>Đánh/Bắt' : '🕯️<br>Mở/Cứu';
           }
-          if (bs) bs.innerHTML = self.isWarden ? '🔊<br>Chiêu 2' : '🧿<br>Ô Đồ 2';
+          if (bs) {
+            if (self.isWarden) {
+              const wd = D.WARDEN_BY_ID[self.wardenId] || D.WARDENS[0];
+              bs.innerHTML = `${wd.skill2Icon}<br>Chiêu 2`;
+            } else {
+              const g2 = self.gear2 ? D.GEAR_ITEMS[self.gear2] : null;
+              bs.innerHTML = g2 ? `${g2.icon}<br>${g2.shortLabel || g2.name}` : '🎒<br>Ô 2';
+            }
+          }
         }
       }
     }

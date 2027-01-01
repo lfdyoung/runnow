@@ -14,8 +14,7 @@
     RUNNER_SPEED: 4.55,
     WARDEN_SPEED: 4.76,
     CRAWL_SPEED: 1.55,
-    SNEAK_MULT: 0.62,       // Hold Shift: quiet slow sneak (no dust / low noise)
-    SPRINT_MULT: 1.38,      // Hold C / Alt: fast sprint (drains stamina, avoids browser Ctrl+W!)
+    SPRINT_MULT: 1.38,      // Default = Walk; Hold Shift: fast sprint (drains stamina)
     STAMINA_MAX: 100,
     STAMINA_DRAIN: 36,
     STAMINA_REGEN: 24,
@@ -27,8 +26,7 @@
     REVIVE_TIME: 3.0,
     MAX_CAPTURES: 2,
     STUN_IMMUNE_AFTER: 3.8,
-    CHEST_SEARCH_TIME: 16.2, // +20% slower chest opening
-    RITUAL_BASE_TIME: 44.0,  // Longer ritual ceremony (was 34.0s)
+    RITUAL_BASE_TIME: 52.8,  // +20% longer ritual ceremony (was 44.0s)
     RELIC_BONUS_PCT: 0.25,
     GATE_OPEN_TIME: 15.0,    // Bot gate unlock time (humans solve 3-stage Connect-the-Dots!)
     GATE_PUZZLE_STAGES: 3,   // 3 progressive Connect-the-Dots stages
@@ -225,70 +223,86 @@
     }
   ];
 
-  // ==================== RITUAL RELICS & COMBAT/SUPPORT GEAR ====================
+  // ==================== RITUAL RELICS & COMBAT/SUPPORT GEAR (FUNCTION-FIRST LABELS & ICONS) ====================
   const RELICS = [
-    { id: 'nen', name: 'Nến Huyết Cổ', icon: '🕯️', color: '#ffab40' },
-    { id: 'bua_co', name: 'Sắc Lệnh Cổ', icon: '📜', color: '#ffd54f' },
-    { id: 'lu_huong', name: 'Lư Hương Đồng', icon: '⚱️', color: '#ce93d8' },
-    { id: 'ngoc', name: 'Ngọc Âm Dương', icon: '🔮', color: '#4fc3f7' }
+    { id: 'nen', name: '+25% Nghi lễ', shortDesc: 'Dâng tế đàn +25%', icon: '🕯️', color: '#ffab40' },
+    { id: 'bua_co', name: '+25% Nghi lễ', shortDesc: 'Dâng tế đàn +25%', icon: '✨', color: '#ffd54f' },
+    { id: 'lu_huong', name: '+25% Nghi lễ', shortDesc: 'Dâng tế đàn +25%', icon: '🔥', color: '#ce93d8' },
+    { id: 'ngoc', name: '+25% Nghi lễ', shortDesc: 'Dâng tế đàn +25%', icon: '🔮', color: '#4fc3f7' }
   ];
 
   const GEAR_ITEMS = {
     gay: {
       id: 'gay',
-      name: 'Gậy Trừ Tà',
-      icon: '🎋',
+      name: 'Đánh choáng gần',
+      shortLabel: 'Choáng gần',
+      shortDesc: 'Choáng 1.95s • 55 DMG',
+      icon: '⚔️',
       color: '#ffb74d',
       desc: 'Đánh cận chiến đẩy lùi & làm choáng Ác Linh 1.95s (+55 sát thương)'
     },
     bua: {
       id: 'bua',
-      name: 'Bùa Định Thân',
-      icon: '🧿',
+      name: 'Trói choáng xa',
+      shortLabel: 'Trói xa',
+      shortDesc: 'Trói 2.4s • 45 DMG',
+      icon: '🎯',
       color: '#ffeb3b',
-      desc: 'Phóng bùa tầm trung trói & choáng Ác Linh 2.4s (+45 sát thương)'
+      desc: 'Bắn tầm trung trói & làm choáng Ác Linh 2.4s (+45 sát thương)'
     },
     phao: {
       id: 'phao',
-      name: 'Pháo Lạc Hướng',
-      icon: '🧨',
+      name: 'Đánh lạc hướng',
+      shortLabel: 'Lạc hướng',
+      shortDesc: 'Dụ Boss & choáng nổ',
+      icon: '💣',
       color: '#ff5252',
-      desc: 'Ném pháo nổ dụ Ác Linh sang hướng khác & làm mù choáng nếu nổ gần'
+      desc: 'Ném nổ dụ Ác Linh sang hướng khác & làm choáng 1.5s nếu nổ gần'
     },
     thuoc: {
       id: 'thuoc',
-      name: 'Thuốc Thảo Dược',
-      icon: '🍵',
+      name: 'Hồi máu +55',
+      shortLabel: 'Hồi máu',
+      shortDesc: '+55 HP & chạy nhanh',
+      icon: '❤️‍🩹',
       color: '#69f0ae',
-      desc: 'Uống hồi ngay +55 HP & tăng tốc thoát thân trong 2.2s'
+      desc: 'Hồi ngay +55 HP cho bản thân, giải làm chậm & tăng tốc thoát thân 2.2s'
     },
     vong_tran: {
       id: 'vong_tran',
-      name: 'Bùa Bát Quái',
-      icon: '☯️',
+      name: 'Tăng tốc nghi lễ',
+      shortLabel: '+Tốc lễ',
+      shortDesc: '+50% nghi lễ & chậm Boss',
+      icon: '⏩',
       color: '#ce93d8',
-      desc: 'Đặt Vòng Trấn Tà 4.5s: làm nghi lễ +50% tốc độ & làm chậm Boss bước vào!'
+      desc: 'Đặt vòng 4.5s: làm nghi lễ nhanh +50% & làm chậm Boss bước vào!'
     },
     kinh_tam_linh: {
       id: 'kinh_tam_linh',
-      name: 'Kính Tâm Linh',
+      name: 'Soi map & Boss',
+      shortLabel: 'Soi map',
+      shortDesc: 'Hiện Rương & Boss 6s',
       icon: '👁️',
       color: '#4fc3f7',
-      desc: 'Quét sóng tâm linh 6s hiện Rương, Tế Đàn & lộ hào quang Boss xuyên sương mù!'
+      desc: 'Quét 6s hiện Rương, Tế Đàn & lộ hào quang Boss xuyên sương mù!'
     },
     ho_phu_xung_kich: {
       id: 'ho_phu_xung_kich',
-      name: 'Hộ Phù Xung Kích',
-      icon: '💥',
+      name: 'Lao húc choáng',
+      shortLabel: 'Lao húc',
+      shortDesc: 'Lướt húc choáng 1.7s',
+      icon: '⚡',
       color: '#ffca28',
-      desc: 'Lao vọt húc văng & làm choáng Boss 1.7s (+35 sát thương trừ tà)!'
+      desc: 'Lao vọt húc văng & làm choáng Boss 1.7s (+35 sát thương)!'
     },
     huong_hoi_sinh: {
       id: 'huong_hoi_sinh',
-      name: 'Nhang Hồi Sinh',
-      icon: '🌿',
+      name: 'Hồi máu đội',
+      shortLabel: 'Hồi đội',
+      shortDesc: 'Hồi +42 HP cả nhóm',
+      icon: '💚',
       color: '#a7ffeb',
-      desc: 'Tỏa khói thảo dược hồi +42 HP cho bản thân & đồng đội trong 4.8 ô, xóa làm chậm!'
+      desc: 'Tỏa vùng hồi +42 HP cho bản thân & đồng đội trong 4.8 ô, xóa làm chậm!'
     }
   };
   const GEAR_POOL = ['gay', 'bua', 'phao', 'thuoc', 'vong_tran', 'kinh_tam_linh', 'ho_phu_xung_kich', 'huong_hoi_sinh'];

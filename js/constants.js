@@ -163,47 +163,53 @@
   RN.ITEMS = {
     dep: {
       id: 'dep',
-      name: 'Dép Tổ Ong',
-      icon: '🩴',
+      name: 'Tăng tốc chạy',
+      mapLabel: 'Tăng tốc',
+      icon: '⚡',
       color: '#ffca28',
       glow: 'rgba(255, 202, 40, 0.55)',
-      desc: 'Tăng tốc 42% + hồi đầy thể lực (3.5s)'
+      desc: 'Tăng tốc +42% & hồi đầy thể lực (3.5s)'
     },
     chuoi: {
       id: 'chuoi',
-      name: 'Bẫy Vỏ Chuối',
-      icon: '🍌',
+      name: 'Bẫy làm choáng',
+      mapLabel: 'Bẫy choáng',
+      icon: '⚠️',
       color: '#ffee58',
       glow: 'rgba(255, 238, 88, 0.55)',
-      desc: 'Thả vỏ chuối sau lưng làm đối thủ trượt ngã'
+      desc: 'Thả bẫy sau lưng làm đối thủ trượt choáng 1.25s'
     },
     khoi: {
       id: 'khoi',
-      name: 'Bó Rơm Khói',
-      icon: '💨',
+      name: 'Tạo khói mù',
+      mapLabel: 'Khói mù',
+      icon: '🌫️',
       color: '#cfd8dc',
       glow: 'rgba(207, 216, 220, 0.55)',
-      desc: 'Tung màn khói rơm che tầm nhìn đối thủ 4.2s'
+      desc: 'Tung màn khói che tầm nhìn đối thủ 4.2s'
     },
     khien: {
       id: 'khien',
-      name: 'Khiên Lá Chuối',
+      name: 'Khiên chặn bắt',
+      mapLabel: 'Khiên đỡ',
       icon: '🛡️',
       color: '#66bb6a',
       glow: 'rgba(102, 187, 106, 0.55)',
-      desc: 'Chặn 1 lần bị bắt & bật ngược (Người đuổi nhặt: Cuồng Nộ!)'
+      desc: 'Chặn 1 lần bị bắt & bật ngược (Người đuổi nhặt: Tăng tốc cuồng nộ!)'
     },
     tra: {
       id: 'tra',
-      name: 'Trà Đá Mát Lạnh',
-      icon: '🧋',
+      name: 'Hồi thể lực',
+      mapLabel: 'Đầy pin',
+      icon: '🔋',
       color: '#26c6da',
       glow: 'rgba(38, 198, 218, 0.55)',
-      desc: 'Hồi 100% thể lực & giảm 60% hồi chiêu kỹ năng'
+      desc: 'Hồi 100% thể lực & giảm 65% hồi chiêu kỹ năng'
     },
     cong: {
       id: 'cong',
-      name: 'Cổng Dịch Chuyển',
+      name: 'Dịch chuyển',
+      mapLabel: 'Dịch chuyển',
       icon: '🌀',
       color: '#ab47bc',
       glow: 'rgba(171, 71, 188, 0.55)',
@@ -223,7 +229,7 @@
   RN.EVENTS = [
     { id: 'speed', name: '⚡ GIỜ TĂNG TỐC!', desc: 'Mọi người chạy nhanh hơn 16%!', color: '#ffca28' },
     { id: 'rain', name: '🌧️ MƯA RÀO CHỢT ĐẾN!', desc: 'Trời mát rượi, hồi thể lực siêu nhanh!', color: '#4fc3f7' },
-    { id: 'slippers', name: '🩴 MƯA DÉP TỔ ONG!', desc: '3 chiếc Dép Tổ Ong rơi khắp xóm!', color: '#ff8a65' },
+    { id: 'slippers', name: '⚡ MƯA TĂNG TỐC!', desc: '3 vật phẩm Tăng tốc chạy rơi khắp bản đồ!', color: '#ff8a65' },
     { id: 'twilight', name: '🌆 HOÀNG HÔN MỜ ẢO!', desc: 'Trời sập tối dần, cẩn thận góc khuất!', color: '#ce93d8' }
   ];
 

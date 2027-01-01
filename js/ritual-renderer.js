@@ -6,19 +6,19 @@
   // ==================== UPGRADED 2.5D CUSTOMIZABLE RUNNER SPRITES ====================
   function drawRitualRunnerSprite(ctx, roleDef, x, y, opts) {
     const {
-      facingX = 1, facingY = 0, moving = false, sprinting = false, sneaking = false,
+      facingX = 1, facingY = 0, moving = false, sprinting = false,
       flashlightOn = true, animTime = 0,
       downed = false, trapped = false, hurt = false, fatigued = false,
       interacting = false, scale = 1, time = 0
     } = opts || {};
 
-    const freq = sprinting ? 18 : (sneaking ? 9 : 13);
+    const freq = sprinting ? 18 : 13;
     const cycle = animTime * freq;
-    const bob = downed ? 0 : (moving ? Math.abs(Math.sin(cycle)) * (sprinting ? 4.8 : (sneaking ? 1.6 : 3.4)) : Math.sin(time * 3.0) * 0.9);
-    const stride = downed ? 0 : (moving ? Math.sin(cycle) * (sprinting ? 7.2 : (sneaking ? 3.2 : 5.2)) : 0);
-    const armSwing = downed ? 0 : (moving ? Math.sin(cycle) * (sprinting ? 0.65 : (sneaking ? 0.22 : 0.42)) : Math.sin(time * 2.5) * 0.06);
+    const bob = downed ? 0 : (moving ? Math.abs(Math.sin(cycle)) * (sprinting ? 4.8 : 3.4) : Math.sin(time * 3.0) * 0.9);
+    const stride = downed ? 0 : (moving ? Math.sin(cycle) * (sprinting ? 7.2 : 5.2) : 0);
+    const armSwing = downed ? 0 : (moving ? Math.sin(cycle) * (sprinting ? 0.65 : 0.42) : Math.sin(time * 2.5) * 0.06);
     const squash = downed ? 0 : (moving ? Math.sin(cycle * 2) * (sprinting ? 0.08 : 0.04) : Math.sin(time * 2.6) * 0.02);
-    const lean = downed ? 0 : (moving ? RN.clamp(facingX * (sprinting ? 0.14 : (sneaking ? 0.10 : 0.08)), -0.16, 0.16) : 0);
+    const lean = downed ? 0 : (moving ? RN.clamp(facingX * (sprinting ? 0.14 : 0.08), -0.16, 0.16) : 0);
     const dir = facingX >= 0 ? 1 : -1;
 
     const robeCol = roleDef.robe || '#4a148c';
@@ -60,9 +60,9 @@
       ctx.rotate(Math.PI * 0.42 + crawl);
       ctx.translate(4, 2);
     } else {
-      ctx.translate(0, -bob + (sneaking ? 2.5 : 0));
+      ctx.translate(0, -bob);
       ctx.rotate(lean);
-      ctx.scale(1 - squash, (1 + squash) * (sneaking ? 0.90 : 1));
+      ctx.scale(1 - squash, 1 + squash);
     }
 
     // Animated Cloak / Scarf Tail behind character
@@ -280,14 +280,6 @@
       ctx.arc(-4.6 + lx * 0.7, -11.3 + ly * 0.5, 0.65, 0, TAU);
       ctx.arc(3.4 + lx * 0.7, -11.3 + ly * 0.5, 0.65, 0, TAU);
       ctx.fill();
-    }
-
-    // Quiet Sneak Icon above runner when sneaking!
-    if (sneaking && moving && !downed) {
-      ctx.fillStyle = 'rgba(128, 222, 234, 0.85)';
-      ctx.font = '800 10px "Baloo 2", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('🤫', 0, -29);
     }
 
     // Fatigue sweat drop
@@ -1983,9 +1975,8 @@
       if (inBush && !isSelf && p.isWarden !== viewer.isWarden && p.revealedTimer <= 0) {
         if (dist > C.BUSH_HIDE_DIST) alpha = 0.06;
         else alpha = RN.lerp(0.95, 0.06, RN.clamp((dist - 1.1) / (C.BUSH_HIDE_DIST - 1.1), 0, 1));
-      } else if (viewer.isWarden && !p.isWarden && p.revealedTimer <= 0 && (!p.flashlightOn || p.sneaking) && dist > 4.4) {
-        const stealthFactor = (!p.flashlightOn ? 0.55 : 0.78) * (p.sneaking ? 0.72 : 1.0);
-        alpha = RN.clamp(stealthFactor, 0.24, 0.85);
+      } else if (viewer.isWarden && !p.isWarden && p.revealedTimer <= 0 && !p.flashlightOn && dist > 4.4) {
+        alpha = 0.55;
       }
 
       ctx.save();
@@ -2032,7 +2023,6 @@
           facingY: p.facingY,
           moving: p.moving,
           sprinting: p.sprinting || p.boostTimer > 0,
-          sneaking: !!p.sneaking,
           flashlightOn: p.flashlightOn !== false,
           animTime: p.animTime,
           time,
@@ -2638,7 +2628,7 @@
       ctx.textAlign = 'left';
       const statusTag = self.isWarden
         ? `🔥 Cấp ${st.completedAltars || 0}/5 • 🩸 Hút Máu`
-        : (self.sprinting ? '⚡ Chạy [C/Alt]' : (self.sneaking ? '🤫 Nhẹ [Shift]' : '🚶 Đi bộ'));
+        : (self.sprinting ? '⚡ Chạy [Shift]' : '🚶 Đi bộ');
       ctx.fillText(`❤️ ${Math.ceil(self.hp)}/${self.maxHp} • ${statusTag}`, bx + 12, by + 18);
       ctx.fillStyle = 'rgba(255,255,255,0.14)';
       ctx.beginPath(); ctx.roundRect(bx + 12, by + 24, 152, 8, 4); ctx.fill();
@@ -2658,10 +2648,53 @@
         ctx.fillStyle = ready ? '#ffffff' : '#90a4ae';
         ctx.font = '800 11.5px "Baloo 2", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(title, sx + sw / 2, by + 24);
+        ctx.fillText(title, sx + sw / 2, by + 24, sw - 10);
         ctx.fillStyle = ready ? accent : '#78909c';
         ctx.font = '700 10.5px "Baloo 2", sans-serif';
-        ctx.fillText(sub, sx + sw / 2, by + 41);
+        ctx.fillText(sub, sx + sw / 2, by + 41, sw - 10);
+      };
+
+      const drawItemSlot = (sx, sw, keyTag, itemObj, emptyTitle, emptySub) => {
+        if (!itemObj) {
+          drawSlot(sx, sw, emptyTitle, emptySub, false, '#90a4ae');
+          return;
+        }
+        const accent = itemObj.color || '#ffd54f';
+        ctx.fillStyle = 'rgba(255,255,255,0.10)';
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(sx, by + 7, sw, 46, 10); ctx.fill(); ctx.stroke();
+
+        // Big visual function icon badge on left
+        const iconCx = sx + 22, iconCy = by + 30;
+        ctx.fillStyle = 'rgba(10, 12, 22, 0.78)';
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(iconCx, iconCy, 15, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.font = '16px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(itemObj.icon, iconCx, iconCy + 1);
+        ctx.textBaseline = 'alphabetic';
+
+        // Key badge pill at top-right
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.beginPath(); ctx.roundRect(sx + sw - 28, by + 10, 23, 14, 4); ctx.fill();
+        ctx.fillStyle = '#ffe082';
+        ctx.font = '800 9.5px "Baloo 2", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(keyTag, sx + sw - 16.5, by + 20.5);
+
+        // Function title & concise effect
+        const tx = sx + 42;
+        const maxTitleW = sw - 74;
+        const maxSubW = sw - 48;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 11.5px "Baloo 2", sans-serif';
+        ctx.fillText(itemObj.name, tx, by + 25, maxTitleW);
+        ctx.fillStyle = accent;
+        ctx.font = '700 10px "Baloo 2", sans-serif';
+        ctx.fillText(itemObj.shortDesc || itemObj.desc || '', tx, by + 42, maxSubW);
       };
 
       if (self.isWarden) {
@@ -2674,14 +2707,14 @@
         const relicObj = self.relic ? D.RELICS.find(r => r.id === self.relic) : null;
         const g1 = self.gear ? D.GEAR_ITEMS[self.gear] : null;
         const g2 = self.gear2 ? D.GEAR_ITEMS[self.gear2] : null;
-        drawSlot(bx + 174, 156, `[E] Vật Phẩm 1`, g1 ? `${g1.icon} ${g1.name}` : 'Lục rương tìm đồ', !!g1, g1 ? g1.color : '#90a4ae');
-        drawSlot(bx + 338, 156, `[Q/Space] Vật Phẩm 2`, g2 ? `${g2.icon} ${g2.name}` : (relicObj ? `${relicObj.icon} ${relicObj.name}` : 'Trống'), !!(g2 || relicObj), g2 ? g2.color : '#ffd54f');
+        drawItemSlot(bx + 174, 156, 'E', g1, '[E] Ô Đồ 1', 'Ấn F mở Rương Cổ');
+        drawItemSlot(bx + 338, 156, g2 ? 'Q' : 'F', g2 || relicObj, '[Q/Space] Ô Đồ 2', 'Trống');
         const flOn = self.flashlightOn !== false;
         drawSlot(
           bx + 502,
           156,
           `[T / R-Click] Đèn Pin`,
-          flOn ? (relicObj ? `🔦 BẬT • ${relicObj.icon}` : '🔦 ĐANG BẬT') : '🌑 TẮT (Ẩn Thân)',
+          flOn ? (relicObj ? `🔦 BẬT • ${relicObj.icon} +25%` : '🔦 ĐANG BẬT') : '🌑 TẮT (Ẩn Thân)',
           flOn,
           flOn ? '#fff59d' : '#80deea'
         );
@@ -2728,8 +2761,8 @@
       ctx.font = '700 14.5px "Baloo 2", sans-serif';
       ctx.fillText(
         self.isWarden
-          ? `Đánh hút máu & mạnh dần theo số Nghi Lễ! [Space] đánh • [E]/[R] chiêu • [C/Alt] chạy • [F] thang/kiểm tra chỗ trốn`
-          : `Nhặt vật phẩm Rương Cổ • Làm 5 Tế Đàn • Nối mạch mở Cổng! [Shift] đi nhẹ • [C/Alt] chạy nhanh • [T] bật/tắt đèn pin`,
+          ? `Đánh hút máu & mạnh dần theo số Nghi Lễ! [Space] đánh • [E]/[R] chiêu • [Shift] chạy nhanh • [F] thang/kiểm tra chỗ trốn`
+          : `Ấn [F] mở ngay Rương Cổ • Làm 5 Tế Đàn • Nối mạch mở Cổng! [Shift] chạy nhanh • [T] bật/tắt đèn pin`,
         VW / 2, by + 134
       );
 
@@ -2963,6 +2996,9 @@
       ctx.fillStyle = ribGrad;
       ctx.fillRect(centerX - 240, centerY - 56, 480, 112);
 
+      const spMult = sc.speedMult || 1.0;
+      const spColor = spMult >= 1.65 ? '#ff5252' : (spMult >= 1.3 ? '#ffd54f' : '#69f0ae');
+
       ctx.textAlign = 'center';
       ctx.lineWidth = 4;
       ctx.strokeStyle = 'rgba(0,0,0,0.9)';
@@ -2978,6 +3014,19 @@
         ctx.fillStyle = '#fff8e1';
         ctx.fillText(title, centerX, centerY - 66);
       }
+
+      // Live progressive speed pill on top-right of ribbon
+      ctx.save();
+      const pillW = 114, pillH = 22, pillX = centerX + 126, pillY = centerY - 78;
+      ctx.fillStyle = 'rgba(14, 18, 28, 0.88)';
+      ctx.strokeStyle = spColor;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.roundRect(pillX, pillY, pillW, pillH, 999); ctx.fill(); ctx.stroke();
+      ctx.font = '800 11.5px "Baloo 2", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = spColor;
+      ctx.fillText(`⚡ Tốc độ x${spMult.toFixed(2)}`, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
+      ctx.restore();
 
       const offsets = [-122, 0, 122];
       const ringR = 40;
