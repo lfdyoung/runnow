@@ -26,6 +26,7 @@
     REVIVE_TIME: 3.0,
     MAX_CAPTURES: 2,
     STUN_IMMUNE_AFTER: 3.8,
+    CHEST_RESPAWN_TIME: 40,  // Opened chests regenerate fresh random loot after 40s!
     RITUAL_BASE_TIME: 52.8,  // +20% longer ritual ceremony (was 44.0s)
     RELIC_BONUS_PCT: 0.25,
     GATE_OPEN_TIME: 15.0,    // Bot gate unlock time (humans solve 3-stage Connect-the-Dots!)
@@ -1521,12 +1522,12 @@
     while (chests.length < 12 && c0 < open0.length) {
       const [cx, cy] = open0[c0++];
       if (chests.some(c => c.floor === 0 && Math.hypot(c.x - (cx + 0.5), c.y - (cy + 0.5)) < 4.8)) continue;
-      chests.push({ id: chests.length, floor: 0, x: cx + 0.5, y: cy + 0.5, loot: contents[chests.length], opened: false, progress: 0 });
+      chests.push({ id: chests.length, floor: 0, x: cx + 0.5, y: cy + 0.5, loot: contents[chests.length], opened: false, progress: 0, respawnTimer: 0 });
     }
     while (chests.length < contents.length && c1 < open1.length) {
       const [cx, cy] = open1[c1++];
       if (chests.some(c => c.floor === 1 && Math.hypot(c.x - (cx + 0.5), c.y - (cy + 0.5)) < 4.8)) continue;
-      chests.push({ id: chests.length, floor: 1, x: cx + 0.5, y: cy + 0.5, loot: contents[chests.length], opened: false, progress: 0 });
+      chests.push({ id: chests.length, floor: 1, x: cx + 0.5, y: cy + 0.5, loot: contents[chests.length], opened: false, progress: 0, respawnTimer: 0 });
     }
 
     // 18 Map-Specific Hiding Spots (10 T1 + 8 T2 — unique architecture props!)

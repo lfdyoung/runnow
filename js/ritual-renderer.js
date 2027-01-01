@@ -1099,11 +1099,21 @@
         ctx.fillStyle = ch.opened ? '#1c120f' : '#ffca28';
         ctx.fillRect(cx - 15, cy - 2, 30, 3);
         ctx.fillRect(cx - 4, cy - 4, 8, 7);
-        if (!ch.opened && ch.progress > 0) {
-          ctx.fillStyle = 'rgba(0,0,0,0.7)';
-          ctx.fillRect(cx - 18, cy - 23, 36, 5);
-          ctx.fillStyle = '#ffd54f';
-          ctx.fillRect(cx - 18, cy - 23, 36 * ch.progress, 5);
+        if (ch.opened && ch.respawnTimer > 0) {
+          const totalCd = RN.RitualData.CFG.CHEST_RESPAWN_TIME || 40;
+          const fillPct = RN.clamp(1 - ch.respawnTimer / totalCd, 0, 1);
+          ctx.fillStyle = 'rgba(0,0,0,0.72)';
+          ctx.beginPath(); ctx.roundRect(cx - 18, cy - 22, 36, 5, 2.5); ctx.fill();
+          ctx.fillStyle = '#ffca28';
+          ctx.beginPath(); ctx.roundRect(cx - 18, cy - 22, 36 * fillPct, 5, 2.5); ctx.fill();
+          ctx.font = '800 9.5px "Baloo 2", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 2.6;
+          ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+          const cdTxt = `⏳${Math.ceil(ch.respawnTimer)}s`;
+          ctx.strokeText(cdTxt, cx, cy - 25);
+          ctx.fillStyle = '#ffe082';
+          ctx.fillText(cdTxt, cx, cy - 25);
         }
         ctx.restore();
       }

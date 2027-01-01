@@ -1155,6 +1155,7 @@
           if (isOnlineClient) {
             chest.opened = true;
             chest.progress = 1;
+            chest.respawnTimer = this.C.CHEST_RESPAWN_TIME || 40;
             RN.Audio.play('chest_open');
             RN.Net.send({ t: 'raction', sl: st.mySlot, act: 'open_chest', id: chest.id });
           } else {
@@ -1497,6 +1498,8 @@
           if (!ch) return;
           ch.opened = !!c[0];
           ch.progress = c[1];
+          if (typeof c[2] === 'number') ch.respawnTimer = c[2];
+          if (typeof c[3] === 'string' && ch.loot) ch.loot.kind = c[3] === 'r' ? 'relic' : 'gear';
         });
       }
       if (snap.gt) {
@@ -1636,6 +1639,18 @@
       // Reset altar active flags before player updates
       for (const al of st.map.altars) al.beingWorked = false;
 
+      // Respawn opened chests with fresh random loot after cooldown!
+      if (st.phase === 'ritual' || st.phase === 'endgame') {
+        for (const ch of st.map.chests) {
+          if (ch.opened && ch.respawnTimer > 0) {
+            ch.respawnTimer = Math.max(0, ch.respawnTimer - dt);
+            if (ch.respawnTimer <= 0) {
+              this.respawnChest(ch, isOnlineHost);
+            }
+          }
+        }
+      }
+
       // Update Wards (Bùa Bát Quái circles)
       for (let i = st.wards.length - 1; i >= 0; i--) {
         st.wards[i].life -= dt;
@@ -1732,6 +1747,11 @@
 
       if (st.phase === 'ritual' || st.phase === 'endgame') {
         st.time = Math.max(0, st.time - dt);
+        for (const ch of st.map.chests) {
+          if (ch.opened && ch.respawnTimer > 0) {
+            ch.respawnTimer = Math.max(0, ch.respawnTimer - dt);
+          }
+        }
       }
       if (st.blackoutTimer > 0) st.blackoutTimer = Math.max(0, st.blackoutTimer - dt);
       if (st.mapShiftFlash > 0) st.mapShiftFlash = Math.max(0, st.mapShiftFlash - dt * 1.15);
@@ -2486,6 +2506,15 @@
       const cl = this.findNearCloset(p, true);
       if (cl) {
         p.interactLabel = `[F] ${cl.icon || '🚪'} Trốn Vào ${cl.name || 'Chỗ Trốn'}`;
+        return;
+      }
+
+      // 7. Show respawn countdown if standing near an opened chest that is regenerating
+      const coolingChest = st.map.chests && st.map.chests.find(c => c.opened && c.respawnTimer > 0 && (c.floor || 0) === p.floor && Math.hypot(c.x - p.x, c.y - p.y) < 1.85);
+      if (coolingChest) {
+        const totalCd = this.C.CHEST_RESPAWN_TIME || 40;
+        p.interactLabel = `⏳ Rương Cổ đang hồi đồ (${Math.ceil(coolingChest.respawnTimer)}s)`;
+        p.interactProg = RN.clamp(1 - coolingChest.respawnTimer / totalCd, 0, 1);
       }
     }
 
@@ -2527,12 +2556,31 @@
       return 1;
     }
 
+    respawnChest(chest, isOnlineHost) {
+      const D = this.D;
+      const st = this.state;
+      const fl = chest.floor || 0;
+      const wantRelic = st && !st.endgame && Math.random() < 0.30;
+      if (wantRelic) {
+        const r = D.RELICS[Math.floor(Math.random() * D.RELICS.length)];
+        chest.loot = { kind: 'relic', id: r.id };
+      } else {
+        const gId = D.GEAR_POOL[Math.floor(Math.random() * D.GEAR_POOL.length)];
+        chest.loot = { kind: 'gear', id: gId };
+      }
+      chest.opened = false;
+      chest.progress = 0;
+      chest.respawnTimer = 0;
+      this.emitBurst(chest.x, chest.y, '#ffd54f', 10, isOnlineHost, fl, 'spark');
+    }
+
     completeChestOpen(p, chest, isOnlineHost) {
       if (chest.opened) return;
       const D = this.D;
       const fl = chest.floor || 0;
       chest.opened = true;
       chest.progress = 1;
+      chest.respawnTimer = this.C.CHEST_RESPAWN_TIME || 40;
       this.state.stats.chestsOpened++;
       this.playSfxAndSync('chest_open', isOnlineHost);
       if (chest.loot.kind === 'relic') {
@@ -3729,7 +3777,7 @@
         sw: +(st.shiftWarnTimer || 0).toFixed(1),
         ms: st.mapShifted ? 1 : 0,
         al: st.map.altars.map(a => [+a.progress.toFixed(2), a.done ? 1 : 0, a.relicsOffered, a.beingWorked ? 1 : 0]),
-        ch: st.map.chests.map(c => [c.opened ? 1 : 0, +c.progress.toFixed(2)]),
+        ch: st.map.chests.map(c => [c.opened ? 1 : 0, +c.progress.toFixed(2), +(c.respawnTimer || 0).toFixed(1), c.loot ? c.loot.kind[0] : 'g']),
         gt: st.map.gates.map(g => [+g.progress.toFixed(2), g.open ? 1 : 0, g.stage || 0]),
         tr: st.traps.map(t => [+t.x.toFixed(2), +t.y.toFixed(2), t.triggered ? 1 : 0, t.floor || 0]),
         pr: st.projectiles.map(p => [p.kind, +p.x.toFixed(2), +p.y.toFixed(2), +p.vx.toFixed(1), +p.vy.toFixed(1), p.color, p.floor || 0]),
